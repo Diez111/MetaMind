@@ -260,8 +260,10 @@ impl Calendar {
     /// Fetch now, whatever the cache says.
     pub fn refresh(&mut self, root: &Path, url: &str) {
         let url = url.trim().to_string();
+        // The vault's own events and tasks do not need a subscription: they are always drawn.
+        self.rebuild();
         if url.is_empty() {
-            self.error = Some("Falta la dirección iCal: se pega en Ajustes → Calendario.".to_string());
+            self.error = None;
             return;
         }
         self.start(root, &url);
@@ -659,6 +661,18 @@ pub fn tasks_of(note: &str, text: &str) -> Vec<Task> {
 
 /// A task line as (day, title), or `None` when the line carries no date.
 fn task_line(line: &str) -> Option<(Day, String)> {
+    // Obsidian Tasks writes the due date as an emoji; the app's own shorthand is at-brace.
+    if let Some(pos) = line.find('📅') {
+        let rest = line.get(pos + '📅'.len_utf8()..)?.trim_start();
+        if rest.len() >= 10 {
+            if let Some(day) = ymd(&rest[..10]) {
+                let mut title = String::with_capacity(line.len());
+                title.push_str(line.get(..pos)?);
+                title.push_str(rest.get(10..)?);
+                return Some((day, clean_task_title(&title)));
+            }
+        }
+    }
     let at = line.find("@{")?;
     let rest = line.get(at + 2..)?;
     let end = rest.find('}')?;
@@ -666,7 +680,11 @@ fn task_line(line: &str) -> Option<(Day, String)> {
     let mut title = String::with_capacity(line.len());
     title.push_str(line.get(..at)?);
     title.push_str(rest.get(end + 1..)?);
-    // The line's list marker and checkbox are not part of the title.
+    Some((day, clean_task_title(&title)))
+}
+
+/// The list marker, the checkbox and the gap the date leaves are not part of the title.
+fn clean_task_title(title: &str) -> String {
     let title = title.trim();
     let title = title.strip_prefix(['-', '*', '+']).unwrap_or(title).trim_start();
     let title = title
@@ -688,7 +706,7 @@ fn task_line(line: &str) -> Option<(Day, String)> {
         space = false;
         out.push(c);
     }
-    Some((day, out))
+    out
 }
 
 /// `YYYY-MM-DD`, the shape the tasks use.
