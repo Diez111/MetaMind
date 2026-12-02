@@ -956,7 +956,8 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 .dash-grid.is-columns { flex-direction: column }
 .dash-row { display: flex; gap: 16px; align-items: stretch }
 .dash-grid.is-one-col .dash-card { width: 100%; max-width: none }
-.dash-grid.is-two-col .dash-card { width: 50%; max-width: none }
+.dash-grid.is-two-col .dash-card { width: 49%; max-width: none }
+.dash-grid.is-four-col .dash-card { width: 23.5%; max-width: none }
 .dash-card { display: flex; flex-direction: column; gap: 10px; flex-grow: 1; flex-basis: 300px; min-width: 250px; max-width: 520px; padding: 16px 18px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background-color: var(--background-secondary) }
 .dash-card-title { font-size: 13px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.02em }
 .dash-empty { font-size: 13px; color: var(--text-faint); line-height: 1.5 }

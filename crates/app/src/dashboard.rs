@@ -290,7 +290,8 @@ pub fn pane(app: &App, dom: &mut Dom, parent: NodeId, width: f32) {
             .class("dash-grid")
             .class_if(cols.is_some(), "is-columns")
             .class_if(cols == Some(1), "is-one-col")
-            .class_if(cols == Some(2), "is-two-col"),
+            .class_if(cols == Some(2), "is-two-col")
+            .class_if(cols == Some(4), "is-four-col"),
     );
     // A folded board puts the cards on rows of `cols`: a row per `cols` cards, in the order the
     // board reads them. The wide board keeps its single row, one card after another.
@@ -320,7 +321,9 @@ fn columns(width: f32) -> Option<usize> {
     } else if width < 1100.0 {
         Some(2)
     } else {
-        None
+        // Four cards of an explicit width: the old single row let the intrinsic width of the
+        // longest title decide whether the row was 4, 3+1 or 2+2.
+        Some(4)
     }
 }
 
