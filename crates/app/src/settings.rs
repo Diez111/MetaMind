@@ -2535,7 +2535,13 @@ pub fn modal(app: &App, dom: &mut Dom) {
         style.push_str(&format!("margin-top: {:.1}px; ", 14.0 * (1.0 - t)));
     }
     let single = app.window_w < crate::view::SETTINGS_SINGLE_W;
-    let modal = El::div().class("modal mod-settings").style(&style).action("settings:noop");
+    // A short window (a phone held sideways, a split pane) keeps the seven categories reachable:
+    // the descriptions fold away and the rows get tighter.
+    let modal = El::div()
+        .class("modal mod-settings")
+        .class_if(app.window_h < 640.0, "is-short")
+        .style(&style)
+        .action("settings:noop");
     let backdrop = dom.add(0, backdrop);
     let modal = dom.add(backdrop, modal);
 
@@ -2553,7 +2559,11 @@ pub fn modal(app: &App, dom: &mut Dom) {
     input(dom, search_box, "search", search, ui.edit.as_ref(), Some("Buscar ajustes…"));
     // The hint only says how to close: Ctrl+, is what opens this window, and it is in the
     // command list and the ribbon already.
-    dom.add(bar, El::div().class("settings-topbar-hint").text("Esc cierra"));
+    // On a phone the topbar has no room for the hint: the search field keeps its width and the
+    // close button stays reachable.
+    if app.window_w >= 560.0 {
+        dom.add(bar, El::div().class("settings-topbar-hint").text("Esc cierra"));
+    }
     let close = dom.add(
         bar,
         El::div()

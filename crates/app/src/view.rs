@@ -3270,7 +3270,9 @@ fn float_w(avail: f32, want: f32) -> f32 {
     // A sidebar over the note is a sheet: it takes the space instead of sharing it, which is what
     // a phone-width window has to give. `want` only says whether it is open at all.
     if want > 0.01 {
-        avail
+        // A sheet on a phone: never wider than the compact column, and never the whole window,
+        // so the note stays visible behind it and the close target is reachable.
+        avail.min(crate::shell::SIDE_W_COMPACT)
     } else {
         0.0
     }
@@ -3727,15 +3729,20 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
         // Some notices inform instead of warning: a plugin the native core cannot run yet is
         // expected, and the toast should not dress it as a failure.
         let info = app.plugins.no_port_notice.as_ref().is_some_and(|m| m == n);
+        // The toast is never wider than the window it lands on: on a phone the fixed 420 px of
+        // the sheet ran off the left edge and the text started outside the screen.
+        let w = 420.0_f32.min((app.window_w - 32.0).max(200.0));
         let mut el = El::div().class("notice").class_if(info, "mod-info").attr("role", "status");
         if t < 1.0 {
             // The toast is anchored to the bottom of the window, so it rises: it starts ten
             // pixels lower and fading, and lands on its own line above the status bar.
             el = el.style(&format!(
-                "bottom: {:.1}px; opacity: {:.2}",
+                "width: {w:.0}px; bottom: {:.1}px; opacity: {:.2}",
                 46.0 - 10.0 * (1.0 - t),
                 0.35 + 0.65 * t
             ));
+        } else {
+            el = el.style(&format!("width: {w:.0}px"));
         }
         let toast = dom.add(0, el);
         dom.add(toast, icons::el(if info { "sparkles" } else { "warning" }));
