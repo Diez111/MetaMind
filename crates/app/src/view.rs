@@ -3797,7 +3797,7 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
         let el = El::div().class("menu").id("menu").style(&format!(
             "left: {x:.1}px; top: {:.1}px; width: {w:.0}px; max-height: {max_h:.0}px; opacity: {:.2}",
             y - 4.0 * (1.0 - t),
-            0.5 + 0.5 * t
+            t
         ));
         let menu = dom.add(0, el);
         for (i, item) in m.items.iter().enumerate() {
@@ -3839,7 +3839,7 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
             el = el.style(&format!(
                 "width: {w:.0}px; bottom: {:.1}px; opacity: {:.2}",
                 46.0 - 10.0 * (1.0 - t),
-                0.35 + 0.65 * t
+                t
             ));
         } else {
             el = el.style(&format!("width: {w:.0}px"));

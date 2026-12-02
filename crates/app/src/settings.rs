@@ -2547,7 +2547,7 @@ pub fn modal(app: &App, dom: &mut Dom) {
         style.push_str(&format!("height: {:.0}px; ", room.min(760.0)));
     }
     if t < 1.0 {
-        style.push_str(&format!("margin-top: {:.1}px; ", 14.0 * (1.0 - t)));
+        style.push_str(&format!("margin-top: {:.1}px; opacity: {:.2}; ", 14.0 * (1.0 - t), t));
     }
     // A short window (a phone held sideways, a split pane) keeps the seven categories reachable:
     // the descriptions fold away and the rows get tighter.
