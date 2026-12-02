@@ -1,0 +1,16 @@
+[package]
+name = "metmind-plot"
+description = "Motor de graficación 2D/3D de MetMind: expresiones, muestreo, ejes, implícitas y superficies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+
+[features]
+default = []
+serde = ["dep:serde"]
