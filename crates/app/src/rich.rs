@@ -10,6 +10,8 @@ use metamind_ui::{Cmd, Color, Dom, El, Fonts, NodeId, Rect, TextStyle};
 pub enum Kind {
     Math { src: String, display: bool },
     Mermaid(String),
+    /// Un bloque ```plot: filas de expresiones, ventana y malla.
+    Plot(String),
 }
 
 /// A `$..$` of a block, typeset inside the flow of its own line of text.
@@ -91,6 +93,9 @@ pub fn block_kind(tree: &Tree, src: &str, root_start: u32) -> Option<Kind> {
             Some(Kind::Math { src: text.trim().to_string(), display: true })
         }
         NodeKind::CodeBlock { .. } => {
+            if let Some(text) = fence_source(tree, src, root_start, "plot") {
+                return Some(Kind::Plot(text.to_string()));
+            }
             let text = mermaid_source(tree, src, root_start)?;
             mermaid_core::render(text, &mut mermaid_core::Approx).ok()?;
             Some(Kind::Mermaid(text.to_string()))
@@ -99,14 +104,18 @@ pub fn block_kind(tree: &Tree, src: &str, root_start: u32) -> Option<Kind> {
     }
 }
 
-fn mermaid_source<'a>(tree: &Tree, src: &'a str, root_start: u32) -> Option<&'a str> {
+fn fence_source<'a>(tree: &Tree, src: &'a str, root_start: u32, want: &str) -> Option<&'a str> {
     let NodeKind::CodeBlock { info, content, .. } = tree.root().kind else { return None };
     let rel = |v: u32| v.checked_sub(root_start).map(|v| v as usize);
     let lang = highlight_core::lang_of_info(src.get(rel(info.start)?..rel(info.end)?)?);
-    if lang != "mermaid" {
+    if lang != want {
         return None;
     }
     src.get(rel(content.start)?..rel(content.end)?)
+}
+
+fn mermaid_source<'a>(tree: &Tree, src: &'a str, root_start: u32) -> Option<&'a str> {
+    fence_source(tree, src, root_start, "mermaid")
 }
 
 /// Why a mermaid fence is shown as plain code, if it is one that cannot be drawn.
@@ -253,8 +262,12 @@ fn approx_height(kind: &Kind) -> f32 {
             Ok(d) => d.height * diagram_scale(&d, DIAGRAM_MAX_W) + 2.0 * PAD,
             Err(_) => 0.0,
         },
+        Kind::Plot(_) => PLOT_H + 2.0 * PAD,
     }
 }
+
+/// Height a plot block reserves: a square-ish box that fits the note column.
+const PLOT_H: f32 = 260.0;
 
 /// Scale a diagram is drawn at in a block `w` wide: fill the width, never enlarge past its
 /// natural size, and never shrink the text below [`MIN_FONT_SIZE`]. Past that floor the drawing
@@ -672,6 +685,9 @@ pub fn paint(dom: &mut Dom, items: &[Item], inline: &[InlineItem], fonts: &mut F
         }
         match &it.kind {
             Kind::Mermaid(_) => {}
+            Kind::Plot(src) => {
+                paint_plot(src, r, color, &mut cmds);
+            }
             Kind::Math { src, display } => {
                 let avail = r.w.max(1.0);
                 let mut size = BLOCK_SIZE;
@@ -698,5 +714,46 @@ pub fn paint(dom: &mut Dom, items: &[Item], inline: &[InlineItem], fonts: &mut F
     }
     for it in inline {
         paint_inline(dom, it, fonts);
+    }
+}
+
+/// Pinta un bloque plot: los ejes que pasan por cero y una polilínea por fila.
+fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>) {
+    let s = metmind_plot::parse_source(src);
+    let pad = 10.0;
+    let area = [
+        r.x + pad,
+        r.y + pad,
+        (r.w - 2.0 * pad).max(20.0),
+        (r.h - 2.0 * pad).max(20.0),
+    ];
+    let window = s.window.unwrap_or_else(|| metmind_plot::Window::new(-10.0, 10.0, -6.0, 6.0));
+    let axis = color.with_alpha(0.32);
+    let zero_y = window.to_px(0.0, 0.0, area)[1];
+    if zero_y >= area[1] && zero_y <= area[1] + area[3] {
+        cmds.push(Cmd::Lines {
+            segs: vec![[area[0], zero_y, area[0] + area[2], zero_y]],
+            width: 1.0,
+            color: axis,
+        });
+    }
+    let zero_x = window.to_px(0.0, 0.0, area)[0];
+    if zero_x >= area[0] && zero_x <= area[0] + area[2] {
+        cmds.push(Cmd::Lines {
+            segs: vec![[zero_x, area[1], zero_x, area[1] + area[3]]],
+            width: 1.0,
+            color: axis,
+        });
+    }
+    for row in &s.rows {
+        let Ok(e) = metmind_plot::Expr::parse(&row.src) else { continue };
+        for path in metmind_plot::explicit_path(&e, window, area, metmind_plot::Probe::default()) {
+            let segs = path.windows(2).map(|w| [w[0][0], w[0][1], w[1][0], w[1][1]]).collect();
+            cmds.push(Cmd::Lines {
+                segs,
+                width: 1.6,
+                color: Color::rgb(row.color[0], row.color[1], row.color[2]),
+            });
+        }
     }
 }

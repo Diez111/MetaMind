@@ -34,6 +34,7 @@ excalidraw-core = { path = "../excalidraw-core" }
 highlight-core = { path = "../highlight-core" }
 math-core = { path = "../math-core" }
 mermaid-core = { path = "../mermaid-core" }
+metmind-plot = { path = "../metmind-plot" }
 calendar-core = { path = "../calendar-core" }
 pen-input = { path = "../pen-input" }
 mcp-client = { path = "../mcp-client" }
