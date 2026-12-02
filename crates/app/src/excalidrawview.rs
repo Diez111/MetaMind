@@ -174,7 +174,7 @@ enum Drag {
     /// Drawing a new shape, from the point the press started at.
     Draw { id: String, from: [f64; 2] },
     /// Adding points to a freedraw stroke.
-    Free { id: String },
+    Free { id: String, min: [f64; 2], max: [f64; 2] },
     /// The select tool dragged a box over the surface: everything it touches is selected.
     Band { from: [f64; 2] },
     /// The pen's eraser end, dragged over the board.
@@ -664,7 +664,7 @@ impl ExcView {
                 self.checkpoint();
                 let id = self.create(kind.clone(), w);
                 let drag = if matches!(kind, ElementType::Freedraw) {
-                    Drag::Free { id }
+                    Drag::Free { id, min: [0.0, 0.0], max: [0.0, 0.0] }
                 } else {
                     Drag::Draw { id, from: w }
                 };
@@ -713,30 +713,47 @@ impl ExcView {
             Drag::Draw { id, from } => {
                 let (x0, y0) = (from[0], from[1]);
                 if let Some(e) = self.scene.element_mut(id) {
-                    e.x = x0.min(w[0]);
-                    e.y = y0.min(w[1]);
-                    e.width = (w[0] - x0).abs();
-                    e.height = (w[1] - y0).abs();
                     if e.points.is_some() {
-                        // The points carry the direction; the box itself stays positive.
+                        // The points carry the direction; the box itself stays positive but the
+                        // origin is the first point, so an arrow drawn up-left still starts where
+                        // the press did.
+                        e.x = x0;
+                        e.y = y0;
+                        e.width = (w[0] - x0).abs();
+                        e.height = (w[1] - y0).abs();
                         e.points = Some(vec![[0.0, 0.0], [w[0] - x0, w[1] - y0]]);
+                    } else {
+                        e.x = x0.min(w[0]);
+                        e.y = y0.min(w[1]);
+                        e.width = (w[0] - x0).abs();
+                        e.height = (w[1] - y0).abs();
                     }
                 }
                 self.dirty = true;
             }
             Drag::Erase => {
-                // A disc the size of a knuckle: what the eraser passes over goes away.
+                // A disc the size of a knuckle: what the eraser passes over goes away. The probe
+                // ring uses the element's own hit test, so a diagonal stroke is erased where the
+                // stroke is, not anywhere inside the box around it.
                 let radius = f64::from(10.0 / self.zoom.max(0.2));
+                let probes = [
+                    [0.0, 0.0],
+                    [1.0, 0.0],
+                    [-1.0, 0.0],
+                    [0.0, 1.0],
+                    [0.0, -1.0],
+                    [0.707, 0.707],
+                    [-0.707, 0.707],
+                    [0.707, -0.707],
+                    [-0.707, -0.707],
+                ];
                 let gone: Vec<String> = self
                     .scene
                     .elements
                     .iter()
                     .filter(|e| e.painted() && !e.locked)
                     .filter(|e| {
-                        let cx = e.x + e.width / 2.0;
-                        let cy = e.y + e.height / 2.0;
-                        let half = (e.width.max(e.height) / 2.0).max(radius);
-                        (cx - w[0]).abs() <= half + radius && (cy - w[1]).abs() <= half + radius
+                        probes.iter().any(|[ox, oy]| e.contains(w[0] + ox * radius, w[1] + oy * radius))
                     })
                     .map(|e| e.id.clone())
                     .collect();
@@ -745,14 +762,20 @@ impl ExcView {
                     self.dirty = true;
                 }
             }
-            Drag::Free { id } => {
+            Drag::Free { id, min, max } => {
                 if let Some(e) = self.scene.element_mut(id) {
                     let (dx, dy) = (w[0] - e.x, w[1] - e.y);
                     let pts = e.points.get_or_insert_with(Vec::new);
                     if pts.last().is_none_or(|last| (dx - last[0]).hypot(dy - last[1]) >= 2.0) {
                         pts.push([dx, dy]);
-                        e.width = e.width.max(dx);
-                        e.height = e.height.max(dy);
+                        min[0] = min[0].min(dx);
+                        min[1] = min[1].min(dy);
+                        max[0] = max[0].max(dx);
+                        max[1] = max[1].max(dy);
+                        // The live box follows the whole stroke, including one drawn left or up:
+                        // with `max` alone the width stayed at zero and the tiny check removed it.
+                        e.width = max[0] - min[0];
+                        e.height = max[1] - min[1];
                         // One pressure per point, the same as the pen reported for it.
                         let pressure = self.pen_pressure.clamp(0.0, 1.0);
                         e.pressures.get_or_insert_with(Vec::new).push(f64::from(pressure));
@@ -780,7 +803,7 @@ impl ExcView {
             return false;
         }
         let drawn = match &p.drag {
-            Drag::Draw { id, .. } | Drag::Free { id } => Some(id.clone()),
+            Drag::Draw { id, .. } | Drag::Free { id, .. } => Some(id.clone()),
             _ => None,
         };
         let moved = matches!(p.drag, Drag::Move { .. });
@@ -817,6 +840,35 @@ impl ExcView {
             }
         }
         p.moved && self.dirty
+    }
+
+    /// Turn a freedraw stroke's negative offsets into a non-negative box: the origin moves to the
+    /// top-left of the stroke and every point shifts with it. One pass, at the end of the drag.
+    fn normalize_stroke(&mut self, id: &str) {
+        let Some(e) = self.scene.element_mut(id) else { return };
+        let (min_x, min_y, max_x, max_y) = {
+            let Some(pts) = e.points.as_mut() else { return };
+            if pts.is_empty() {
+                return;
+            }
+            let min_x = pts.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
+            let min_y = pts.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+            if min_x < 0.0 || min_y < 0.0 {
+                for p in pts.iter_mut() {
+                    p[0] -= min_x;
+                    p[1] -= min_y;
+                }
+            }
+            let max_x = pts.iter().map(|p| p[0]).fold(0.0, f64::max);
+            let max_y = pts.iter().map(|p| p[1]).fold(0.0, f64::max);
+            (min_x, min_y, max_x, max_y)
+        };
+        if min_x < 0.0 || min_y < 0.0 {
+            e.x += min_x;
+            e.y += min_y;
+        }
+        e.width = max_x;
+        e.height = max_y;
     }
 
     /// Everything the box from `from` to `to` touches becomes the selection, the topmost element
@@ -1371,6 +1423,8 @@ impl App {
             }
         }
         self.show_exc = true;
+        self.show_kanban = false;
+        self.show_calendar_view = false;
         self.show_canvas = false;
         self.show_base = false;
         self.show_graph = false;

@@ -519,6 +519,49 @@ impl Editor {
         }
         at
     }
+
+    /// The bytes of the word `at` is in, for a double click. A click that falls on the space after
+    /// a word takes that word: it is the one the reader aimed at, and a run of spaces is not
+    /// something anyone means to select.
+    pub fn word_range(&self, at: usize) -> (usize, usize) {
+        let at = at.min(self.buf.len());
+        let (mut a, mut b) = (at, at);
+        while self.char_before(a).is_some_and(is_word) {
+            a = self.prev(a);
+        }
+        while self.char_after(b).is_some_and(is_word) {
+            b = self.next(b);
+        }
+        if a < b {
+            return (a, b);
+        }
+        // No word beside the click: take the run of blanks it landed in, up to the end of the line.
+        while self.char_before(a).is_some_and(|c| !is_word(c) && c != '\n') {
+            a = self.prev(a);
+        }
+        while self.char_after(b).is_some_and(|c| !is_word(c) && c != '\n') {
+            b = self.next(b);
+        }
+        (a, b)
+    }
+
+    /// The bytes of the paragraph `at` is in, for a triple click: the run of non-blank lines
+    /// around it, clipped to the ends of the note. A click on a blank line takes the blank lines.
+    pub fn para_range(&self, at: usize) -> (usize, usize) {
+        let at = at.min(self.buf.len());
+        let blank = |line: usize| self.buf.line_text(line).trim().is_empty();
+        let mut first = self.buf.line_of(at);
+        let mut last = first;
+        let there = blank(first);
+        let lines = self.buf.line_count();
+        while first > 0 && blank(first - 1) == there {
+            first -= 1;
+        }
+        while last + 1 < lines && blank(last + 1) == there {
+            last += 1;
+        }
+        (self.buf.line_start(first), self.buf.line_end(last))
+    }
     fn word_right_same_line(&self, mut at: usize) -> usize {
         while self.char_after(at).is_some_and(is_word) {
             at = self.next(at);

@@ -142,6 +142,11 @@ body {
 .pane-empty { display: flex; align-items: center; gap: 7px; padding: 12px; color: var(--text-faint); font-size: var(--font-ui-small); line-height: 1.45 }
 .pane-empty .svg-icon { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.75 }
 .nav-file-title.is-active { background-color: var(--background-modifier-active-hover); color: var(--text-normal) }
+/* A press answers while it is being made: the row or the button goes down under the pointer, not
+   only when whatever it started finishes. The engine has `:active`; nothing was setting it. */
+.nav-file-title:active, .nav-folder-title:active, .tree-item-self:active, .clickable-icon:active, .side-dock-ribbon-action:active, .menu-item:active, .setting-button:active, .view-tab:active { background-color: var(--background-modifier-active-hover) }
+/* The row the keyboard is on: an accent bar the eye can find without hunting for the caret. */
+.nav-file-title.is-selected, .nav-folder-title.is-selected { background-color: var(--interactive-accent); color: var(--text-on-accent) }
 .nav-folder-title.is-being-dragged-over, .nav-files-container.is-being-dragged-over { background-color: var(--background-modifier-active-hover) }
 .workspace-tab-header-container { display: flex; background-color: var(--background-secondary); border-bottom: 1px solid var(--background-modifier-border); height: 34px; overflow: hidden; padding: 6px 8px 0 8px; gap: 2px }
 .workspace-tab-header { padding: 3px 5px 3px 10px; border-radius: 6px; color: var(--text-muted); white-space: nowrap; max-width: 220px; overflow: hidden; display: flex; align-items: center; gap: 6px }
@@ -294,7 +299,7 @@ body {
 .hover-popover { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background-color: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow-y: auto }
 .hover-popover-title { font-weight: 600; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .hover-popover-empty { color: var(--text-muted); font-size: var(--font-ui-small) }
-.menu { position: absolute; background-color: #262626; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 4px; display: flex; flex-direction: column; overflow: hidden }
+.menu { position: absolute; background-color: #262626; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 4px; display: flex; flex-direction: column; overflow: hidden; overflow-y: auto; overflow-x: hidden }
 .menu-item { height: 28px; padding: 0 10px; border-radius: var(--radius-s); display: flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--text-normal) }
 .menu-item.is-selected, .menu-item:hover { background-color: var(--background-modifier-hover) }
 .menu-item .svg-icon { color: var(--text-muted) }
@@ -309,6 +314,10 @@ body {
 .notice .svg-icon { color: var(--rs-warning); width: 15px; height: 15px; margin-top: 1px }
 .notice-text { flex-grow: 1; font-size: 0.86em; line-height: 1.5 }
 .notice-close { width: 20px; flex-shrink: 0; color: var(--text-faint); text-align: center; font-size: 1.05em }
+/* The way back a notice offers. It reads as a link, because that is what it is: an action inside a
+   message, and the only one there besides closing it. */
+.notice-action { flex-shrink: 0; font-size: 0.86em; color: var(--text-accent); padding: 0 4px }
+.notice-action:hover { color: var(--text-normal) }
 .notice-close:hover { color: var(--text-normal) }
 /* A notice that informs rather than warns: the plugins the native core has no port for yet. */
 .notice.mod-info { border-left-color: var(--text-accent) }

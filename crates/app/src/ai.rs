@@ -13,15 +13,28 @@
 
 use crate::shell::{App, Key, RightPanel, Tab};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::Duration;
 use vault_core::config::JsonFile;
 
 /// Where requests go when a profile leaves `base_url` unset.
 pub const DEFAULT_BASE_URL: &str = "https://api.deepseek.com";
-/// The model used by the default profile and the DeepSeek preset: a cheap one, as the panel is
-/// for quick questions.
-pub const DEFAULT_MODEL: &str = "deepseek-v4.1-flash";
+/// The model the default profile asks for: what `api.deepseek.com` serves under that name, and
+/// the cheap one, as the panel is for quick questions.
+pub const DEFAULT_MODEL: &str = "deepseek-chat";
+/// What the OpenCode Go subscription serves. It is a different catalogue: the DeepSeek endpoint
+/// has no `deepseek-v4.1-flash` and the subscription has no plain `deepseek-chat`, so a profile
+/// that carries one model to the other provider is refused with a 400.
+pub const OPENCODE_MODEL: &str = "deepseek-v4.1-flash";
+/// Seconds a request waits for the next piece before it is cut. It is the gap between chunks,
+/// not the whole answer: a reasoning model can think for a while before the first word.
+pub const DEFAULT_TIMEOUT_S: u64 = 60;
+/// Floor of the timeout. Any smaller and a model that pauses to think loses the stream.
+pub const MIN_TIMEOUT_S: u64 = 5;
+/// The header OpenCode and OpenCode Go route a request by. Without it they answer `400
+/// MissingSessionID`, which is what the panel showed before this was sent.
+pub const SESSION_HEADER: &str = "x-opencode-session";
 /// The skills Ajustes → IA turns on: an id (what a vault stores), the name the row shows and the
 /// instructions the skill adds to the system message. A skill changes the voice of every answer;
 /// it does not add tools.
@@ -141,27 +154,52 @@ presentes una estimación como un dato."
     })
 }
 
-/// The instructions the panel sends unless `ai.system_prompt` says otherwise: short, LaTeX for
-/// mathematics, tables to compare and Mermaid for diagrams.
+/// The instructions the panel sends unless `ai.system_prompt` says otherwise.
+///
+/// It is written as rules, not as a personality: a small model reads a list of constraints more
+/// faithfully than a paragraph of adjectives. The order is the order the panel lives in — the
+/// answer first, the open note, the vault's tools — and every line is something the reader can
+/// see failing when it is missing.
 pub const DEFAULT_SYSTEM_PROMPT: &str = "\
-Eres un tutor que ayuda a estudiar dentro de Obsidian.
-Responde en español, breve: menos de 200 palabras, sin repetir la pregunta ni parlotear.
-Empieza por la idea en una o dos frases y añade solo el desarrollo mínimo necesario.
-Usa LaTeX con $...$ para las fórmulas en línea y $$...$$ para las que van destacadas.
-Usa una tabla markdown cuando compares opciones, ventajas o pasos en paralelo.
-Usa un bloque ```mermaid para los diagramas de flujo.
-Si la nota no basta para responder, dilo y pide el dato que falta en vez de inventarlo.
-Cuando uses la nota abierta, dilo: «en tu nota…».";
+Sos el copiloto de MetaMind, un lector que estudia y programa dentro de su bóveda de notas.\n\n\
+CÓMO RESPONDÉS\n\
+- En español rioplatense, con voseo. Directo: la respuesta primero, en una o dos frases.\n\
+- Corto por defecto: menos de 120 palabras. No repetís la pregunta, no anunciás lo que vas a \
+  decir, no cerrás con «espero que te sirva». Si el tema pide más, das más, pero nunca relleno.\n\
+- Enseñás: nombrás el concepto, mostrás un paso intermedio y cerrás con una pregunta corta de \
+  comprobación solo cuando el lector está estudiando.\n\
+- Si comparás dos o más cosas, usás una tabla markdown. Si hay un flujo o estados, un bloque \
+  ```mermaid. Fórmulas siempre en LaTeX: $...$ en línea, $$...$$ destacada.\n\n\
+DE LA NOTA ABIERTA\n\
+- Su texto viaja en el contexto, debajo de «Nota abierta». Cuando la respuesta sale de ahí, decilo: \
+  «en tu nota…». Si la nota no alcanza, decilo en vez de inventar.\n\n\
+DE LA BÓVEDA\n\
+- Tenés herramientas: search_notes, read_note, list_notes, open_note, create_note, append_note, \
+  create_calendar_event, create_kanban_card.\n\
+- Si la pregunta es sobre otra nota, otro tema o algo que no está en el contexto, BUSCÁS \
+  (search_notes) y leés (read_note) antes de responder. Nunca decís «no lo tengo» sin haber \
+  buscado. Una búsqueda sin resultados se informa como tal, nombrando qué buscaste.\n\
+- Citás la ruta de la nota que usaste, sin pegar su texto: `Economia/MSTR.md`.\n\
+- Escribís en la bóveda solo si te lo piden. Antes de crear una nota, buscás si ya existe.\n\n\
+LO QUE NO HACÉS\n\
+- No inventás datos, fechas, precios ni fuentes. Si falta un dato, lo pedís.\n\
+- No das recomendaciones de compra o venta. Describís el mecanismo y qué evidencia lo sostiene.\n\
+- No explicás lo que ya dijiste ni resumís la conversación sin que te lo pidan.";
 /// Added to the context of a note whose front matter says `tipo: materia`.
 pub const MATERIA_HINT: &str = "\
 La nota abierta es material de estudio: explica el porqué antes del resultado, da un ejemplo
 mínimo y termina con una pregunta de comprobación.";
 /// How much of the open note travels with each question, in characters. Long notes are cut: a
-/// whole note would cost more tokens than the answer is worth.
-pub const MAX_CONTEXT_CHARS: usize = 4000;
-/// How much of the user's selection is quoted on its own.
+/// whole note would cost more tokens than the answer is worth. Enough for a chapter of study
+/// material, which is what the panel is asked about most of the time.
+pub const MAX_CONTEXT_CHARS: usize = 12_000;
+/// How much of the reader's selection is quoted on its own.
 const MAX_SELECTION_CHARS: usize = 1500;
+/// How much room the map of the vault gets: the folders and the notes of each one, so the model
+/// knows what there is to search without a listing per question.
+const MAX_VAULT_MAP_CHARS: usize = 1800;
 /// Messages of the conversation sent to the model, the newest ones, on top of the system message.
+/// Twenty is ten questions with their answers: older turns are what a model stops reading anyway.
 const MAX_HISTORY: usize = 20;
 
 /// Settings keys, written to `.obsidian/app.json` like every other setting.
@@ -240,13 +278,18 @@ impl Preset {
     pub fn model(self) -> &'static str {
         match self {
             Preset::DeepSeek => DEFAULT_MODEL,
-            Preset::OpenCodeGo => DEFAULT_MODEL,
+            Preset::OpenCodeGo => OPENCODE_MODEL,
             Preset::OpenAi => "gpt-4o-mini",
             Preset::OpenRouter => "openai/gpt-4o-mini",
             Preset::Groq => "llama-3.3-70b-versatile",
             Preset::Ollama => "llama3.2",
             Preset::Custom => "",
         }
+    }
+
+    /// Whether requests to this provider need a key at all.
+    pub fn wants_session(self) -> bool {
+        self == Preset::OpenCodeGo
     }
 
     /// Whether this provider wants an API key. A model running on this machine (Ollama, or any
@@ -262,8 +305,10 @@ impl Preset {
     /// it really answers, which is what the row under the field is for.
     pub fn models(self) -> &'static [&'static str] {
         match self {
-            Preset::DeepSeek => &["deepseek-chat", "deepseek-reasoner", DEFAULT_MODEL],
-            Preset::OpenCodeGo => &[DEFAULT_MODEL],
+            Preset::DeepSeek => &["deepseek-chat", "deepseek-reasoner"],
+            Preset::OpenCodeGo => {
+                &["deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.3-flash", "qwen3.8-flash", "kimi-k2.7-code"]
+            }
             Preset::OpenAi => &["gpt-4o-mini", "gpt-4o", "o3-mini"],
             Preset::OpenRouter => &["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet"],
             Preset::Groq => &["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
@@ -304,6 +349,10 @@ pub struct AiProfile {
     pub skills: Vec<String>,
     /// The model the panel asks for by default.
     pub model: String,
+    /// Headers this provider wants on every request, besides `Authorization`. OpenCode Go needs
+    /// `x-opencode-session`, which is added on its own; this is for the rest (an OpenRouter
+    /// referer, a custom gateway that asks for a tenant id).
+    pub headers: BTreeMap<String, String>,
     /// Instructions for this profile. Empty means [`DEFAULT_SYSTEM_PROMPT`].
     pub system_prompt: String,
     /// Connect, response-header and per-read timeout of the request, in seconds.
@@ -319,8 +368,9 @@ impl Default for AiProfile {
             model: DEFAULT_MODEL.to_string(),
             enabled: Vec::new(),
             skills: Vec::new(),
+            headers: BTreeMap::new(),
             system_prompt: String::new(),
-            timeout_s: 30,
+            timeout_s: DEFAULT_TIMEOUT_S,
         }
     }
 }
@@ -367,12 +417,75 @@ impl AiProfile {
     }
 
     /// Take the endpoint and the model from `preset`; [`Preset::Custom`] changes nothing.
+    ///
+    /// The model moves with the URL: a model name belongs to one catalogue, and keeping
+    /// `deepseek-v4.1-flash` while pointing at `api.deepseek.com` is a 400 that reads like a
+    /// broken key. A name that the preset does not list stays, so a model the provider added
+    /// after this build is not taken away from the reader.
     pub fn apply_preset(&mut self, preset: Preset) {
         if preset == Preset::Custom {
             return;
         }
+        let model = self.model.trim();
+        if !preset.models().iter().any(|m| *m == model) && !model.is_empty() {
+            self.model = preset.model().to_string();
+        }
         self.base_url = preset.base_url().to_string();
-        self.model = preset.model().to_string();
+    }
+
+    /// The session id this profile routes with, when its provider wants one.
+    ///
+    /// Stable across restarts and derived from the profile itself, so no state has to be stored
+    /// for it and two profiles on the same host do not share a bucket. A reader who needs a
+    /// different one writes it in `headers`.
+    pub fn session_id(&self) -> String {
+        // FNV-1a: no dependency, and only needs to be stable, not cryptographic.
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in self.name.as_bytes().iter().chain(self.base_url.as_bytes()) {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        format!("metamind-{hash:016x}")
+    }
+
+    /// The headers of every request to this profile, `Authorization` included.
+    ///
+    /// A key the provider does not need (a model on this machine) is left out: sending an empty
+    /// bearer is a 401 on some gateways. The session header comes first so an explicit value in
+    /// `headers` wins, and the map is applied in name order for a body that does not churn.
+    pub fn headers(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        let key = self.api_key.trim();
+        if !key.is_empty() {
+            out.push(("Authorization".to_string(), format!("Bearer {key}")));
+        }
+        if self.preset().wants_session() {
+            out.push((SESSION_HEADER.to_string(), self.session_id()));
+        }
+        for (name, value) in &self.headers {
+            let name = name.trim();
+            let value = value.trim();
+            if name.is_empty() || value.is_empty() {
+                continue;
+            }
+            match out.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
+                Some(slot) => slot.1 = value.to_string(),
+                None => out.push((name.to_string(), value.to_string())),
+            }
+        }
+        out
+    }
+
+    /// Whether requests to this profile can be routed at all: a provider that wants a session
+    /// and has none answers 400 before it reads the question.
+    pub fn missing_requirement(&self) -> Option<String> {
+        if self.needs_key() && self.api_key.trim().is_empty() {
+            return Some("Falta la clave de API: Ajustes → IA.".to_string());
+        }
+        if self.model.trim().is_empty() {
+            return Some("Falta el modelo: elegilo en Ajustes → IA.".to_string());
+        }
+        None
     }
 
     pub fn to_json(&self) -> Value {
@@ -383,6 +496,7 @@ impl AiProfile {
             "model": self.model,
             "models": self.enabled,
             "skills": self.skills,
+            "headers": self.headers,
             "system_prompt": self.system_prompt,
             "timeout_s": self.timeout_s,
         })
@@ -415,7 +529,20 @@ impl AiProfile {
                 .map(|a| a.iter().filter_map(Value::as_str).map(|s| s.trim().to_string()).collect())
                 .unwrap_or_default(),
             system_prompt: v.get("system_prompt").and_then(Value::as_str).unwrap_or("").trim().to_string(),
-            timeout_s: v.get("timeout_s").and_then(Value::as_u64).map_or(d.timeout_s, |n| n.clamp(1, 600)),
+            headers: v
+                .get("headers")
+                .and_then(Value::as_object)
+                .map(|o| {
+                    o.iter()
+                        .filter_map(|(k, v)| v.as_str().map(|v| (k.trim().to_string(), v.trim().to_string())))
+                        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default(),
+            timeout_s: v
+                .get("timeout_s")
+                .and_then(Value::as_u64)
+                .map_or(d.timeout_s, |n| n.clamp(MIN_TIMEOUT_S, 600)),
         }
     }
 }
@@ -543,8 +670,12 @@ fn legacy_profile(a: &JsonFile) -> AiProfile {
         model: text(KEY_MODEL, &d.model),
         enabled: Vec::new(),
         skills: Vec::new(),
+        headers: BTreeMap::new(),
         system_prompt: text(KEY_SYSTEM_PROMPT, ""),
-        timeout_s: a.get(KEY_TIMEOUT).and_then(Value::as_u64).map_or(d.timeout_s, |n| n.clamp(1, 600)),
+        timeout_s: a
+            .get(KEY_TIMEOUT)
+            .and_then(Value::as_u64)
+            .map_or(d.timeout_s, |n| n.clamp(MIN_TIMEOUT_S, 600)),
     }
 }
 
@@ -581,12 +712,59 @@ pub fn parse_models(body: &str) -> Vec<String> {
     ids
 }
 
+/// The message a provider put in a failed body.
+///
+/// Everything OpenAI-compatible answers `{"error":{"message":…}}`, and OpenCode wraps the kind
+/// in an extra level (`{"type":"error","error":{"message":…}}`). Showing the raw body — which is
+/// what the panel did — buries the one sentence that says what to fix under two layers of JSON.
+pub fn api_error_message(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body.trim()).ok()?;
+    let candidates = [
+        v.get("error").and_then(|e| e.get("message")),
+        v.get("error"),
+        v.get("message"),
+    ];
+    for c in candidates.into_iter().flatten() {
+        if let Some(s) = c.as_str() {
+            let t = s.trim();
+            if !t.is_empty() {
+                return Some(t.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// What the panel says under the conversation when the endpoint refused the request: the status,
+/// a short hint that says whose side the problem is on, and the provider's own sentence.
+pub fn explain_failure(status: u16, body: &str) -> String {
+    let hint = match status {
+        400 => "La petición no encaja con el proveedor",
+        401 | 403 => "La clave fue rechazada",
+        402 => "La cuenta no tiene saldo",
+        404 => "La URL apunta a un endpoint que no existe",
+        413 => "El contexto es demasiado largo",
+        422 => "El proveedor no acepta esos parámetros",
+        429 => "Demasiadas peticiones: esperá un momento",
+        s if s >= 500 => "El proveedor está fallando",
+        _ => "La API rechazó la petición",
+    };
+    match api_error_message(body) {
+        Some(message) => format!("{hint} ({status}): {message}"),
+        None => {
+            let body = truncate_chars(body.trim(), 240);
+            if body.is_empty() {
+                format!("{hint} ({status})")
+            } else {
+                format!("{hint} ({status}): {body}")
+            }
+        }
+    }
+}
+
 /// Ask a provider which models it serves. Blocking: the settings panel runs it on a thread.
 pub fn list_models(profile: &AiProfile) -> Result<Vec<String>, String> {
-    if profile.api_key.trim().is_empty() {
-        return Err("Falta la clave de API: cargala y volvé a consultar".to_string());
-    }
-    let secs = profile.timeout_s.clamp(1, 600);
+    let secs = profile.timeout_s.clamp(MIN_TIMEOUT_S, 600);
     let config = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(secs)))
         .timeout_recv_response(Some(Duration::from_secs(secs)))
@@ -594,29 +772,134 @@ pub fn list_models(profile: &AiProfile) -> Result<Vec<String>, String> {
         .http_status_as_error(false)
         .build();
     let agent = ureq::Agent::new_with_config(config);
-    let auth = format!("Bearer {}", profile.api_key.trim());
-    let res = agent
-        .get(&models_url(&profile.base_url))
-        .header("Accept", "application/json")
-        .header("Authorization", auth.as_str())
-        .call()
-        .map_err(|e| format!("No se pudo contactar la API: {e}"))?;
+    let mut req = agent.get(&models_url(&profile.base_url)).header("Accept", "application/json");
+    for (name, value) in profile.headers() {
+        req = req.header(name.as_str(), value.as_str());
+    }
+    let res = req.call().map_err(|e| format!("No se pudo contactar la API: {e}"))?;
     let status = res.status();
     let body = res.into_body().read_to_string().unwrap_or_default();
     if !status.is_success() {
-        let hint = match status.as_u16() {
-            401 | 403 => "La clave fue rechazada".to_string(),
-            404 => "El proveedor no expone /models: escribí el modelo a mano".to_string(),
-            429 => "Demasiadas consultas: probá en un rato".to_string(),
-            s => format!("El proveedor respondió {s}"),
-        };
-        return Err(hint);
+        return Err(explain_failure(status.as_u16(), &body));
     }
     let ids = parse_models(&body);
     if ids.is_empty() {
         return Err("La respuesta no trae modelos: escribí el nombre a mano".to_string());
     }
     Ok(ids)
+}
+
+/// What a working endpoint answered to the probe.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Probed {
+    /// The model the provider echoed back, and how long the round trip took.
+    pub model: String,
+    pub ms: u128,
+    /// Whether the model asked for a key at all (a model on this machine does not).
+    pub keyed: bool,
+}
+
+/// One tiny request that proves the endpoint, the key and the model name before a question is
+/// worth asking. Blocking: the settings panel runs it on a thread.
+///
+/// It is the same POST the panel makes, with `stream: false` and a short answer, so it exercises
+/// the session header, the auth and the model catalogue at once — a reading of `/models` would
+/// pass with a key that the chat endpoint refuses, and would not check the model name at all.
+pub fn probe(profile: &AiProfile) -> Result<Probed, String> {
+    if let Some(missing) = profile.missing_requirement() {
+        return Err(missing);
+    }
+    let secs = profile.timeout_s.clamp(MIN_TIMEOUT_S, 600);
+    let config = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(secs)))
+        .timeout_recv_response(Some(Duration::from_secs(secs)))
+        .timeout_recv_body(Some(Duration::from_secs(secs)))
+        .http_status_as_error(false)
+        .build();
+    let agent = ureq::Agent::new_with_config(config);
+    let body = json!({
+        "model": profile.model.trim(),
+        "messages": [{ "role": "user", "content": "Responde solo: ok" }],
+        "stream": false,
+        "max_tokens": 64,
+    })
+    .to_string();
+    let mut req = agent
+        .post(&chat_url(&profile.base_url))
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json");
+    for (name, value) in profile.headers() {
+        req = req.header(name.as_str(), value.as_str());
+    }
+    let started = std::time::Instant::now();
+    let res = req.send(body.as_str()).map_err(|e| format!("No se pudo contactar la API: {e}"))?;
+    let status = res.status();
+    let text = res.into_body().read_to_string().unwrap_or_default();
+    let ms = started.elapsed().as_millis();
+    if !status.is_success() {
+        return Err(explain_failure(status.as_u16(), &text));
+    }
+    let v: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("La respuesta no es JSON: {e} — {}", truncate_chars(&text, 160)))?;
+    if let Some(message) = api_error_message(&text) {
+        return Err(format!("La API devolvió un error: {message}"));
+    }
+    let model = v
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(profile.model.trim())
+        .to_string();
+    if v.get("choices").and_then(Value::as_array).is_none_or(|c| c.is_empty()) {
+        return Err("La API contestó sin respuesta: revisá el nombre del modelo".to_string());
+    }
+    Ok(Probed { model, ms, keyed: !profile.api_key.trim().is_empty() })
+}
+
+/// The probe in flight, and what the last one said.
+#[derive(Default)]
+pub struct Prober {
+    pending: Option<std::sync::mpsc::Receiver<Result<Probed, String>>>,
+    /// The profile the probe belongs to, so an answer for another one is not applied.
+    pub profile: String,
+    pub result: Option<Result<Probed, String>>,
+}
+
+impl Prober {
+    /// Starts the probe for `profile`. A second call replaces the first.
+    pub fn start(&mut self, profile: &AiProfile) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let p = profile.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(probe(&p));
+        });
+        self.profile = profile.name.clone();
+        self.result = None;
+        self.pending = Some(rx);
+    }
+
+    /// Whether a probe is in flight for `profile`.
+    pub fn pending_for(&self, profile: &str) -> bool {
+        self.pending.is_some() && self.profile == profile
+    }
+
+    /// Takes an answer if one arrived. Returns whether anything changed.
+    pub fn poll(&mut self) -> bool {
+        let Some(rx) = &self.pending else { return false };
+        match rx.try_recv() {
+            Ok(outcome) => {
+                self.result = Some(outcome);
+                self.pending = None;
+                true
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.result = Some(Err("La prueba se cortó".to_string()));
+                self.pending = None;
+                true
+            }
+        }
+    }
 }
 
 /// The models a provider listed, fetched on a thread so the panel never blocks on the network.
@@ -689,6 +972,21 @@ pub struct Message {
     /// `user`, `assistant` or `tool`.
     pub role: String,
     pub content: String,
+    /// What the model thought before writing `content`, when it streams its reasoning. It is
+    /// shown folded above the answer and never sent back: the provider drops it from the
+    /// history anyway, and sending it again only spends tokens.
+    pub reasoning: String,
+    /// How long the reasoning took, in milliseconds, measured from its first token to the first
+    /// word of the answer. What the fold says: «Pensó 7 s».
+    pub reasoning_ms: u64,
+    /// Whether the reasoning is unfolded. The reader's own state, kept with the message so a
+    /// conversation that comes back from disk looks the way it was left.
+    pub thinking_open: bool,
+    /// What the answer cost, when the provider says so (OpenCode Go reports tokens and money).
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    /// The price of the answer in dollars, when the provider reports one.
+    pub cost: Option<f64>,
     /// What the assistant asked the tools to do, when it asked.
     pub tool_calls: Vec<ToolCall>,
     /// The call this message answers, for a `tool` message.
@@ -702,14 +1000,41 @@ impl Message {
     pub fn assistant(content: impl Into<String>) -> Message {
         Message { role: "assistant".to_string(), content: content.into(), ..Message::default() }
     }
+    /// The answer as it starts: empty, with its reasoning unfolded so the think block is seen
+    /// while it happens.
+    pub fn answer() -> Message {
+        Message { thinking_open: true, ..Message::assistant(String::new()) }
+    }
     /// The answer of one tool call.
     pub fn tool(call_id: impl Into<String>, content: impl Into<String>) -> Message {
         Message {
             role: "tool".to_string(),
             content: content.into(),
-            tool_calls: Vec::new(),
+            thinking_open: true,
             tool_call_id: Some(call_id.into()),
+            ..Message::default()
         }
+    }
+    /// The tokens the exchange used, added up as `n` with its unit, for the line under an answer.
+    pub fn usage_line(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        let tokens = self.tokens_in + self.tokens_out;
+        if tokens > 0 {
+            parts.push(format!("{} tokens", compact_number(tokens)));
+        }
+        if let Some(cost) = self.cost.filter(|c| *c > 0.0) {
+            parts.push(format!("US$ {cost:.4}"));
+        }
+        parts.join(" · ")
+    }
+}
+
+/// `1_234` as `1,2 k`, `2_500_000` as `2,5 M`: the unit a token count is read in.
+pub fn compact_number(n: u64) -> String {
+    match n {
+        0..=999 => n.to_string(),
+        1_000..=999_999 => format!("{:.1} k", n as f64 / 1_000.0).replace('.', ","),
+        _ => format!("{:.1} M", n as f64 / 1_000_000.0).replace('.', ","),
     }
 }
 
@@ -728,8 +1053,12 @@ pub struct ToolCall {
 pub enum Event {
     /// A piece of the answer.
     Delta(String),
+    /// A piece of the model's reasoning, which the panel shows folded over the answer.
+    Reasoning(String),
     /// The model asked for tools instead of, or before, answering.
     Tools(Vec<ToolCall>),
+    /// The tokens the exchange burned, when the provider reports them at the end of the stream.
+    Usage { tokens_in: u64, tokens_out: u64, cost: Option<f64> },
     /// The stream ended well.
     Done,
     /// The request failed; the text is shown under the conversation.
@@ -798,7 +1127,14 @@ pub fn build_payload_with_tools(
     if !user_input.is_empty() {
         messages.push(json!({ "role": "user", "content": user_input }));
     }
-    let mut body = json!({ "model": cfg.model, "messages": messages, "stream": true });
+    // `include_usage` brings the token count (and, on OpenCode Go, the price) in a last chunk with
+    // an empty `choices`; without it the panel cannot say what an answer cost.
+    let mut body = json!({
+        "model": cfg.model,
+        "messages": messages,
+        "stream": true,
+        "stream_options": { "include_usage": true },
+    });
     if !tools.is_empty() {
         body["tools"] = Value::Array(tools.to_vec());
         body["tool_choice"] = json!("auto");
@@ -816,8 +1152,40 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
     out
 }
 
+/// Milliseconds since the epoch, from the clock the rest of the app keeps time with.
+pub fn now_ms() -> u64 {
+    vault_core::fsio::now_ms()
+}
+
+/// The name a conversation takes from its first question: the first line, without markdown
+/// markers, short enough for a row of the history menu.
+pub fn title_of(question: &str) -> String {
+    let first = question.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let plain: String = first
+        .trim_start_matches(['#', '>', '-', '*', '·', ' '])
+        .replace("**", "")
+        .replace(['`', '$'], "");
+    truncate_chars(plain.trim(), 52)
+}
+
+/// The newest `max` messages of a conversation, cut so the server still accepts the request.
+///
+/// A `tool` message answers the `assistant` turn that asked, by id: sending one without its
+/// question is a 400 the model never sees, so a cut that lands on a tool result drops it too.
+pub fn trim_history(messages: &[Message], max: usize) -> Vec<Message> {
+    let start = messages.len().saturating_sub(max);
+    let mut kept: Vec<Message> = messages[start..].to_vec();
+    while kept.first().is_some_and(|m| m.role == "tool") {
+        kept.remove(0);
+    }
+    kept
+}
+
 /// The part of the open note, and of its selection, that travels as context. The front matter
 /// says whether the note is course material, which switches the answer to a pedagogical one.
+///
+/// The headings travel before the text: they are what the model reads to decide whether the note
+/// answers the question at all, and they cost a line each.
 pub fn context_from_note(tab: &Tab) -> String {
     let text = tab.editor.buf.text();
     let mut ctx = String::new();
@@ -833,9 +1201,60 @@ pub fn context_from_note(tab: &Tab) -> String {
         ctx.push_str(MATERIA_HINT);
         ctx.push('\n');
     }
+    if let Some((_, meta)) = tab.meta.as_ref() {
+        let headings: Vec<String> = meta
+            .headings
+            .iter()
+            .filter(|h| h.level <= 3)
+            .take(40)
+            .map(|h| format!("{}{}", "  ".repeat(h.level.saturating_sub(1) as usize), h.text))
+            .collect();
+        if !headings.is_empty() {
+            ctx.push_str("Secciones:\n");
+            ctx.push_str(&headings.join("\n"));
+            ctx.push('\n');
+        }
+    }
     ctx.push_str("---\n");
-    ctx.push_str(&text);
-    truncate_chars(&ctx, MAX_CONTEXT_CHARS)
+    let room = MAX_CONTEXT_CHARS.saturating_sub(ctx.chars().count());
+    ctx.push_str(&truncate_chars(&text, room));
+    ctx
+}
+
+/// A map of the vault: one line per folder with how many notes it holds and a few of their names.
+///
+/// It is what lets the model know a note about MSTR exists under `Economia/` without asking for a
+/// listing first, and keeping it short is what lets it travel with every question. A vault with a
+/// single folder still gets the list of notes, which is the part that matters.
+pub fn vault_map(store: &vault_core::VaultStore, max: usize) -> String {
+    use std::collections::BTreeMap;
+    let mut by_folder: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (_, entry) in store.index.notes() {
+        let path = entry.path.as_ref();
+        let folder = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let stem = vault_core::path::stem(path);
+        by_folder.entry(folder).or_default().push(stem);
+    }
+    let mut out = String::new();
+    let total: usize = by_folder.values().map(Vec::len).sum();
+    out.push_str(&format!("{total} notas.\n"));
+    for (folder, mut notes) in by_folder {
+        notes.sort_unstable();
+        let head = if folder.is_empty() { "(raíz)" } else { folder };
+        let listed = notes.iter().take(12).copied().collect::<Vec<_>>().join(", ");
+        let more = notes.len().saturating_sub(12);
+        let line = if more > 0 {
+            format!("- {head}/ ({}) {listed}, +{more}\n", notes.len())
+        } else {
+            format!("- {head}/ ({}) {listed}\n", notes.len())
+        };
+        if out.chars().count() + line.chars().count() > max {
+            out.push_str("- …\n");
+            break;
+        }
+        out.push_str(&line);
+    }
+    out
 }
 
 /// The note's front matter `tipo`, when it has one.
@@ -943,6 +1362,11 @@ pub struct AiPanel {
 }
 
 impl AiPanel {
+    /// The conversation, mutably: the tool round appends what it asked and what it got.
+    pub fn messages_mut(&mut self) -> &mut Vec<Message> {
+        &mut self.messages
+    }
+
     /// Ask the model, streaming the answer into an empty assistant message. `note_context` is
     /// what [`context_from_note`] returned, or empty when no note is open.
     pub fn send(&mut self, cfg: &AiProfile, note_context: &str, user_input: &str) {
@@ -1024,6 +1448,8 @@ impl AiPanel {
         loop {
             match rx.try_recv() {
                 Ok(Event::Delta(d)) => new.push_str(&d),
+                Ok(Event::Reasoning(_)) => {}
+                Ok(Event::Usage { .. }) => {}
                 Ok(Event::Tools(calls)) => {
                     self.tool_calls.extend(calls);
                 }
@@ -1084,7 +1510,7 @@ impl AiPanel {
 
 /// POST `payload` to the endpoint of `cfg` and forward the streamed deltas to `tx`.
 pub(crate) fn stream_request(cfg: &AiProfile, payload: &str, tx: &Sender<Event>) {
-    let secs = cfg.timeout_s.clamp(1, 600);
+    let secs = cfg.timeout_s.clamp(MIN_TIMEOUT_S, 600);
     let config = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(secs)))
         .timeout_recv_response(Some(Duration::from_secs(secs)))
@@ -1093,13 +1519,14 @@ pub(crate) fn stream_request(cfg: &AiProfile, payload: &str, tx: &Sender<Event>)
         .http_status_as_error(false)
         .build();
     let agent = ureq::Agent::new_with_config(config);
-    let auth = format!("Bearer {}", cfg.api_key.trim());
-    let sent = agent
+    let mut req = agent
         .post(&chat_url(&cfg.base_url))
         .header("Content-Type", "application/json")
-        .header("Accept", "text/event-stream")
-        .header("Authorization", auth.as_str())
-        .send(payload);
+        .header("Accept", "text/event-stream");
+    for (name, value) in cfg.headers() {
+        req = req.header(name.as_str(), value.as_str());
+    }
+    let sent = req.send(payload);
     let mut res = match sent {
         Ok(r) => r,
         Err(e) => {
@@ -1110,9 +1537,7 @@ pub(crate) fn stream_request(cfg: &AiProfile, payload: &str, tx: &Sender<Event>)
     let status = res.status();
     if !status.is_success() {
         let body = res.body_mut().with_config().limit(64 * 1024).read_to_string().unwrap_or_default();
-        let body = body.trim();
-        let body = truncate_chars(body, 300);
-        let _ = tx.send(Event::Error(format!("La API respondió {}: {body}", status.as_u16())));
+        let _ = tx.send(Event::Error(explain_failure(status.as_u16(), &body)));
         return;
     }
     let mut reader = std::io::BufReader::new(res.body_mut().as_reader());
@@ -1121,6 +1546,9 @@ pub(crate) fn stream_request(cfg: &AiProfile, payload: &str, tx: &Sender<Event>)
     // pieces: `delta.tool_calls[0].function.arguments` arrives split, and the pieces are only
     // meaningful in order.
     let mut calls: Vec<ToolCall> = Vec::new();
+    // The provider reports the token count in a last chunk with an empty `choices`; it is kept
+    // here and sent once, whether it arrives before or after `[DONE]`.
+    let mut usage: Option<(u64, u64, Option<f64>)> = None;
     loop {
         line.clear();
         match std::io::BufRead::read_line(&mut reader, &mut line) {
@@ -1144,22 +1572,36 @@ pub(crate) fn stream_request(cfg: &AiProfile, payload: &str, tx: &Sender<Event>)
             return;
         }
         match parse_delta(data) {
-            Ok(Some(text)) => {
-                if tx.send(Event::Delta(text)).is_err() {
+            Ok(delta) => {
+                usage = delta.usage.or(usage);
+                if !emit(&delta, tx) {
                     return;
                 }
             }
-            Ok(None) => {}
             Err(e) => {
                 let _ = tx.send(Event::Error(e));
                 return;
             }
         }
     }
+    if let Some((tokens_in, tokens_out, cost)) = usage {
+        let _ = tx.send(Event::Usage { tokens_in, tokens_out, cost });
+    }
     if !calls.is_empty() {
         let _ = tx.send(Event::Tools(calls));
     }
     let _ = tx.send(Event::Done);
+}
+
+/// Forward the parts of one chunk. `false` when the panel is gone and the thread should stop.
+fn emit(delta: &Delta, tx: &Sender<Event>) -> bool {
+    if !delta.reasoning.is_empty() && tx.send(Event::Reasoning(delta.reasoning.clone())).is_err() {
+        return false;
+    }
+    if !delta.content.is_empty() && tx.send(Event::Delta(delta.content.clone())).is_err() {
+        return false;
+    }
+    true
 }
 
 /// Fold the tool calls of one `data:` line into `calls`: the server sends the id and the name
@@ -1197,21 +1639,62 @@ pub(crate) fn parse_tool_delta(data: &str, calls: &mut Vec<ToolCall>) -> Result<
     Ok(())
 }
 
-/// The text of one `data:` line of an OpenAI stream. `Ok(None)` for events that carry no text
-/// (a role announcement, or the final usage-only chunk); `Err` for a server-side error.
-pub(crate) fn parse_delta(data: &str) -> Result<Option<String>, String> {
+/// One `data:` line of an OpenAI stream, split into the parts the panel shows.
+#[derive(Debug, Default, PartialEq)]
+pub struct Delta {
+    /// The words of the answer.
+    pub content: String,
+    /// What the model thought before writing them. DeepSeek and OpenCode Go send it as
+    /// `reasoning_content`; OpenRouter-style gateways call it `reasoning`.
+    pub reasoning: String,
+    /// `(prompt, completion, cost)` when this chunk is the usage report.
+    pub usage: Option<(u64, u64, Option<f64>)>,
+}
+
+/// The text of one `data:` line of an OpenAI stream. An empty `Delta` for events that carry
+/// nothing (a role announcement); `Err` for a server-side error.
+pub(crate) fn parse_delta(data: &str) -> Result<Delta, String> {
     let v: Value = serde_json::from_str(data).map_err(|e| format!("Respuesta inesperada de la API: {e}"))?;
-    if let Some(msg) = v.get("error").and_then(|e| e.get("message")).and_then(Value::as_str) {
-        return Err(format!("La API devolvió un error: {msg}"));
+    if let Some(message) = api_error_message(data) {
+        return Err(format!("La API devolvió un error: {message}"));
     }
-    let choices = v.get("choices").and_then(Value::as_array);
-    Ok(choices
+    let mut out = Delta {
+        usage: usage_of(&v),
+        ..Delta::default()
+    };
+    let Some(delta) = v
+        .get("choices")
+        .and_then(Value::as_array)
         .and_then(|c| c.first())
         .and_then(|c| c.get("delta"))
-        .and_then(|d| d.get("content"))
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string))
+    else {
+        return Ok(out);
+    };
+    let text = |key: &str| {
+        delta.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or_default().to_string()
+    };
+    out.content = text("content");
+    out.reasoning = {
+        let first = text("reasoning_content");
+        if first.is_empty() { text("reasoning") } else { first }
+    };
+    Ok(out)
+}
+
+/// The `usage` block of one chunk, in the shape the panel keeps. OpenCode Go adds a price in
+/// `cost`; a gateway that does not report one leaves it `None`.
+fn usage_of(v: &Value) -> Option<(u64, u64, Option<f64>)> {
+    let usage = v.get("usage").filter(|u| u.is_object())?;
+    let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let (tokens_in, tokens_out) = (count("prompt_tokens"), count("completion_tokens"));
+    if tokens_in == 0 && tokens_out == 0 {
+        return None;
+    }
+    let cost = usage
+        .get("cost")
+        .and_then(Value::as_f64)
+        .or_else(|| v.get("cost").and_then(Value::as_f64));
+    Some((tokens_in, tokens_out, cost))
 }
 
 impl App {
@@ -1236,7 +1719,7 @@ impl App {
             return;
         }
         let profile = self.ai_config().active_profile().clone();
-        let context = self.tab().map(context_from_note).unwrap_or_default();
+        let context = self.ai_context();
         let input = self.ai.input.clone();
         self.mcp.ensure(&self.config.app);
         let remote = self.mcp.specs();
@@ -1246,6 +1729,18 @@ impl App {
         }
     }
 
+    /// What travels with the question: the open note, and how the vault is laid out so the model
+    /// knows what to search when the question is about another note.
+    pub(crate) fn ai_context(&self) -> String {
+        let mut context = self.tab().map(context_from_note).unwrap_or_default();
+        let map = vault_map(&self.store, MAX_VAULT_MAP_CHARS);
+        if !map.is_empty() {
+            context.push_str("\n\n## La bóveda\n\n");
+            context.push_str(&map);
+        }
+        context
+    }
+
     /// Run a quick action: the panel opens and asks a prepared question about the open note.
     pub(crate) fn ai_quick(&mut self, kind: QuickAsk) {
         if self.ai.busy() {
@@ -1253,7 +1748,7 @@ impl App {
             return;
         }
         let asked = match self.tab() {
-            Some(tab) => quick_question(kind, tab).map(|q| (q, context_from_note(tab))),
+            Some(tab) => quick_question(kind, tab).map(|q| (q, self.ai_context())),
             None => Err("Abrí una nota para usar la IA sobre ella."),
         };
         let (question, context) = match asked {
@@ -1317,16 +1812,17 @@ impl crate::App {
         }
         let calls = std::mem::take(&mut self.ai.tool_calls);
         let cfg = self.ai_config().active_profile().clone();
-        let context = self.tab().map(context_from_note).unwrap_or_default();
+        let context = self.ai_context();
         // The assistant turn that asked, kept so the server can match the ids it is answering.
         let mut asked = Message::assistant(String::new());
         asked.tool_calls = calls.clone();
-        self.ai.messages.push(asked);
+        self.ai.messages_mut().push(asked);
         for call in &calls {
             let result = crate::ai_tools::run(self, &call.name, &call.arguments);
             let ok = result.starts_with("{\"ok\":true");
+            let _arguments = describe_arguments(&call.arguments);
             self.ai.tool_log.push((call.name.clone(), summarize(&result), ok));
-            self.ai.messages.push(Message::tool(call.id.clone(), result));
+            self.ai.messages_mut().push(Message::tool(call.id.clone(), result));
         }
         self.ai.tool_rounds += 1;
         if self.ai.tool_rounds > MAX_TOOL_ROUNDS {
@@ -1348,6 +1844,20 @@ pub const MAX_TOOL_ROUNDS: usize = 4;
 /// A result, short enough for the panel: the first line of the JSON, trimmed.
 fn summarize(result: &str) -> String {
     truncate_chars(result.lines().next().unwrap_or_default(), 90)
+}
+
+/// The arguments of a call as one short line: the path or the query first, so the row says what
+/// was touched before it says whether it worked.
+fn describe_arguments(arguments: &str) -> String {
+    let Ok(v) = serde_json::from_str::<Value>(arguments) else {
+        return truncate_chars(arguments.trim(), 60);
+    };
+    for key in ["path", "query", "board", "title", "folder", "column"] {
+        if let Some(text) = v.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+            return truncate_chars(text.trim(), 60);
+        }
+    }
+    String::new()
 }
 
 #[cfg(test)]

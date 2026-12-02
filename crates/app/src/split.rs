@@ -181,6 +181,18 @@ impl App {
         self.tabs.iter_mut().chain(self.panes.iter_mut().flat_map(|p| p.tabs.iter_mut()))
     }
 
+    /// Set the note font size, scaling what every note already measured by the same factor. Called
+    /// when the font size changes: the text grows at once and the scroll stays where it was,
+    /// instead of the note jumping until the next measuring pass walks it.
+    pub fn set_font_px(&mut self, px: f32) {
+        let k = if self.font_px > 0.0 { px / self.font_px } else { 1.0 };
+        if !k.is_finite() || k <= 0.0 { return; }
+        self.font_px = px;
+        for t in self.all_tabs_mut() {
+            t.extent.rescale(k);
+        }
+    }
+
     /// Keep only the tabs, in every pane, for which `keep` holds.
     pub fn retain_tabs(&mut self, keep: impl Fn(&Tab) -> bool) {
         self.tabs.retain(&keep);

@@ -350,6 +350,37 @@ pub struct Dom {
     /// Colour of the scrollbar thumb, from the theme (`--scrollbar-thumb`). `None` keeps the
     /// painter's own grey, which is what the welcome screen and the tests get.
     pub scrollbar_thumb: Option<Color>,
+    /// The bar the pointer is on, so it can widen before it is grabbed.
+    pub scrollbar_hot: Option<NodeId>,
+}
+
+/// How wide the thumb is painted at rest, and how wide the area a pointer can grab is.
+pub const RAIL_W: f32 = 5.0;
+/// The grab band: a 5 px thumb is an indicator, not something a trackpad can hit (WCAG 2.5.8
+/// asks for 24; the rest of the bar is still the list's, so this is the widest that fits).
+pub const RAIL_GRAB_W: f32 = 11.0;
+/// Gap between the thumb and the right edge of the box.
+const RAIL_PAD: f32 = 2.0;
+
+/// A scrollbar as this frame drew it: where the pointer can grab, and where the thumb is.
+#[derive(Clone, Copy, Debug)]
+pub struct Rail {
+    pub node: NodeId,
+    /// The band the pointer grabs, from the box's right edge inwards.
+    pub grab: Rect,
+    /// The thumb as painted: RAIL_W wide.
+    pub thumb: Rect,
+    pub track_h: f32,
+    /// How far the content can scroll.
+    pub max: f32,
+}
+
+/// Which part of a bar the pointer found.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RailPart {
+    Thumb,
+    Above,
+    Below,
 }
 
 #[derive(Clone, Copy)]
@@ -400,7 +431,7 @@ impl Default for Dom {
 impl Dom {
     /// A tree with a `body` root (node 0).
     pub fn new() -> Dom {
-        let mut d = Dom { nodes: Vec::new(), scrollbar_thumb: None };
+        let mut d = Dom { nodes: Vec::new(), scrollbar_thumb: None, scrollbar_hot: None };
         d.push(None, El::new("body"));
         d
     }
@@ -1135,18 +1166,19 @@ impl Dom {
             }
             self.paint_node(c, scene, opacity);
         }
-        if s.scroll && n.content_h > cb.h + s.padding[2] + 1.0 {
-            // Scrollbar thumb. The bottom padding is room to breathe at the end of the list, not
-            // content under the fold: a list that fits exactly would otherwise carry a bar for a
-            // scroll of a few pixels that shows nothing.
-            let track = r.h;
-            let thumb = (track * cb.h / n.content_h).max(24.0);
-            let max_scroll = n.content_h - cb.h;
-            let y = r.y + (track - thumb) * (n.scroll_y / max_scroll).clamp(0.0, 1.0);
+        if let Some(rail) = self.scroll_rail(id) {
+            // The thumb widens while the pointer is on the bar: the bar is a control, and the
+            // five painted pixels of rest are not something a pointer can be asked to hit.
+            let hot = self.scrollbar_hot == Some(id);
+            let w = if hot { RAIL_GRAB_W } else { RAIL_W };
+            let mut color = self.scrollbar_thumb.unwrap_or(Color { r: 128, g: 128, b: 128, a: 110 });
+            if hot {
+                color.a = color.a.saturating_add(60);
+            }
             scene.cmds.push(Cmd::Fill {
-                rect: Rect::new(r.x + r.w - 7.0, y, 5.0, thumb),
-                color: self.scrollbar_thumb.unwrap_or(Color { r: 128, g: 128, b: 128, a: 110 }),
-                radius: 2.5,
+                rect: Rect::new(rail.thumb.x + RAIL_W - w, rail.thumb.y, w, rail.thumb.h),
+                color,
+                radius: w / 2.0,
             });
         }
         if s.clip {
@@ -1200,7 +1232,59 @@ impl Dom {
         None
     }
 
-    /// Scroll `id` to `y` after layout, moving its descendants to match.
+    /// Where `id` draws its bar, if its content does not fit. The painter and the pointer read
+    /// the same numbers, so the thumb a click grabs is the thumb the frame showed.
+    pub fn scroll_rail(&self, id: NodeId) -> Option<Rail> {
+        let n = &self.nodes[id];
+        if !n.style.scroll {
+            return None;
+        }
+        let cb = self.content_box(id);
+        // The bottom padding is room to breathe at the end of the list, not content under the
+        // fold: a list that fits exactly would otherwise carry a bar for a few pixels.
+        if n.content_h <= cb.h + n.style.padding[2] + 1.0 {
+            return None;
+        }
+        let track = n.rect.h;
+        let thumb = (track * cb.h / n.content_h).max(24.0);
+        let max = n.content_h - cb.h;
+        let y = n.rect.y + (track - thumb) * (n.scroll_y / max).clamp(0.0, 1.0);
+        let x = n.rect.x + n.rect.w - RAIL_W - RAIL_PAD;
+        Some(Rail {
+            node: id,
+            // The area the pointer can grab: wider than the paint, still inside the box.
+            grab: Rect::new(x + RAIL_W - RAIL_GRAB_W, n.rect.y, RAIL_GRAB_W, track),
+            thumb: Rect::new(x, y, RAIL_W, thumb),
+            track_h: track,
+            max,
+        })
+    }
+
+    /// The innermost bar under the pointer, with the part of it the pointer found.
+    pub fn scroll_rail_at(&self, x: f32, y: f32) -> Option<(Rail, RailPart)> {
+        let mut cur = self.hit(x, y);
+        while let Some(id) = cur {
+            if let Some(rail) = self.scroll_rail(id).filter(|r| r.grab.contains(x, y)) {
+                let part = if y < rail.thumb.y {
+                    RailPart::Above
+                } else if y > rail.thumb.y + rail.thumb.h {
+                    RailPart::Below
+                } else {
+                    RailPart::Thumb
+                };
+                return Some((rail, part));
+            }
+            cur = self.nodes[id].parent;
+        }
+        None
+    }
+    /// The scroll `rail` asks for when its thumb's top sits at `y`, having grabbed `grab` pixels of the thumb.
+    pub fn scroll_for_thumb_y(&self, rail: &Rail, y: f32, grab: f32) -> f32 {
+        let span = (rail.track_h - rail.thumb.h).max(1.0);
+        (y - grab - rail.grab.y).clamp(0.0, span) / span * rail.max
+    }
+
+    /// Scroll id to y after layout, moving its descendants to match.
     pub fn set_scroll(&mut self, id: NodeId, y: f32) {
         let dy = self.nodes[id].scroll_y - y;
         self.nodes[id].scroll_y = y;

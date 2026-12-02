@@ -16,6 +16,7 @@ pub mod dataview;
 pub mod datetime;
 pub mod editing;
 pub mod excalidraw;
+pub mod cursor;
 pub mod excalidrawview;
 pub mod finance;
 pub mod gantt;
@@ -38,6 +39,7 @@ pub mod posters;
 pub mod properties;
 pub mod recent;
 pub mod rich;
+pub mod scrollbar;
 pub mod session;
 pub mod settings;
 pub mod shell;
@@ -60,6 +62,11 @@ use std::time::{Duration, Instant};
 
 /// How long after a press the next one still counts as its second half.
 pub const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+/// The band at the top and bottom of the note where a selection drag scrolls by itself, and how
+/// far each frame moves it. A mouse held still against the edge is how a reader crosses a long
+/// note without letting go of the text.
+pub const AUTOSCROLL_BAND: f32 = 24.0;
+pub const AUTOSCROLL_STEP: f32 = 24.0;
 /// Limits of the full-screen diagram's zoom, as a multiple of the fit its box gives it.
 pub const MIN_DIAGRAM_ZOOM: f32 = 0.4;
 pub const MAX_DIAGRAM_ZOOM: f32 = 4.0;
@@ -78,6 +85,21 @@ pub struct Frame {
     pub caret: Option<metamind_ui::Rect>,
     /// What the rasterizer repainted for this frame: empty means the window already showed it.
     pub damage: metamind_ui::Damage,
+}
+
+/// One wheel event, as the device and the keyboard handed it over.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WheelInput {
+    /// Vertical distance, in wheel lines: a notch is three, a trackpad a fraction of one.
+    pub lines: f32,
+    /// Horizontal distance, same unit. A trackpad's own axis, or a wheel with Shift held.
+    pub h_lines: f32,
+    /// Pixel-precise input from a trackpad or a smooth-scrolling mouse.
+    pub precise: bool,
+    pub shift: bool,
+    pub alt: bool,
+    /// Ctrl (or Cmd): on a board this zooms about the pointer instead of scrolling it.
+    pub ctrl: bool,
 }
 
 /// Build, style, lay out and paint the window into `pixmap`.
@@ -192,6 +214,10 @@ pub fn render_window(
         dom.layout(fonts, w, h);
     }
     icons::paint(&mut dom);
+    // The bar the pointer is on widens once the frame that owns it is laid out: the hover was
+    // measured on the previous frame's geometry, and a bar that moved with its content is a
+    // different bar.
+    dom.scrollbar_hot = app.scroll_hover.filter(|&n| dom.scroll_rail(n).is_some());
     view::add_carets(app, &mut dom, &info, fonts);
     if let Some(id) = preedit {
         view::mark_preedit(app, &mut dom, id, fonts);
@@ -260,16 +286,28 @@ impl App {
             return;
         }
         let now = Instant::now();
-        let double = self.last_click.is_some_and(|(t, (px, py))| {
+        // A chain of presses is counted, not just paired: one puts the caret, the second takes a
+        // word and the third a paragraph, all inside the same 400 ms and 4 px.
+        let near = self.last_click.is_some_and(|(t, (px, py))| {
             !self.clicked_dragged
                 && now.saturating_duration_since(t) <= DOUBLE_CLICK
                 && (x - px).abs() <= 4.0
                 && (y - py).abs() <= 4.0
         });
-        // The third press starts over: a double click is consumed by what it opened.
-        self.last_click = if double { None } else { Some((now, (x, y))) };
+        let count = if near { self.click_count.saturating_add(1) } else { 1 };
+        self.click_count = if count > 3 { 1 } else { count };
+        self.last_click = Some((now, (x, y)));
         self.clicked_dragged = false;
-        if double && self.double_click(frame, x, y) {
+        self.autoscroll = None;
+        // Held down here: the frame marks the node under it `:active` until the button comes up.
+        self.press_at = Some((x, y));
+        // A double click opens what it lands on; the third press of a chain belongs to the
+        // selection underneath, and does not toggle the thing it opened back. A double click that
+        // was consumed ends the chain: the next press starts a new one, which is what the reader
+        // doing two pairs in the same spot means.
+        if self.click_count == 2 && self.double_click(frame, x, y) {
+            self.last_click = None;
+            self.click_count = 0;
             return;
         }
         // A click outside the player's box gives the note its video back, the way the diagram
@@ -278,7 +316,15 @@ impl App {
         if self.leave_video_overlay(frame, x, y) {
             return;
         }
-        if self.menu_click(frame, x, y) || !self.press_pane(frame, x, y) || !self.press_stack(frame, x, y) {
+        if self.menu_click(frame, x, y) {
+            return;
+        }
+        // The bar of a scroller is a control of its own: it takes the press before the pane does,
+        // so grabbing the thumb of an unfocused panel moves that panel and not the caret.
+        if crate::scrollbar::press(self, frame, x, y, shift) {
+            return;
+        }
+        if !self.press_pane(frame, x, y) || !self.press_stack(frame, x, y) {
             return;
         }
         if let Some((_, a)) = frame.dom.action_at(x, y).filter(|(_, a)| a.starts_with("suggest:")) {
@@ -416,9 +462,22 @@ impl App {
         }
         if let Some(off) = view::offset_at(&frame.dom, &frame.info, fonts, x, y) {
             self.focus = shell::Focus::Editor;
+            // Two presses take the word under the pointer and three the paragraph: the press that
+            // lands inside it is a way of pointing at the whole thing.
+            let range = match self.click_count {
+                2 if !shift => self.tab().map(|t| t.editor.word_range(off)),
+                3 if !shift => self.tab().map(|t| t.editor.para_range(off)),
+                _ => None,
+            };
             if let Some(t) = self.tab_mut() {
-                let anchor = if shift { t.editor.buf.sels[0].anchor } else { off };
-                t.editor.buf.set_sels(vec![editor_core::Sel::new(anchor, off)]);
+                let sel = match range {
+                    Some((a, b)) => editor_core::Sel::new(a, b),
+                    None => {
+                        let anchor = if shift { t.editor.buf.sels[0].anchor } else { off };
+                        editor_core::Sel::new(anchor, off)
+                    }
+                };
+                t.editor.buf.set_sels(vec![sel]);
             }
         }
     }
@@ -554,6 +613,11 @@ impl App {
     /// Extend the selection while dragging with the button held.
     pub fn drag(&mut self, frame: &Frame, fonts: &mut Fonts, x: f32, y: f32) {
         self.clicked_dragged = true;
+        // A bar held by the pointer keeps it until the button comes up: the content follows the
+        // thumb, not the caret.
+        if self.scroll_drag.is_some() {
+            return crate::scrollbar::drag(self, frame, y);
+        }
         if let Some(((sx, sy), (px, py))) = self.diagram_drag {
             // The diagram follows the pointer from where it was grabbed.
             self.diagram_zoom_pan = (px + (x - sx), py + (y - sy));
@@ -592,26 +656,102 @@ impl App {
                 t.editor.buf.set_sels(vec![editor_core::Sel::new(anchor, off)]);
             }
         }
+        // A selection dragged against the edge of the note keeps going on its own: the pointer
+        // stays where it is and the note moves under it, a frame at a time, until it lets go.
+        self.autoscroll = self.autoscroll_at(frame, x, y);
+    }
+
+    /// Where the pointer is parked when a selection drag reached the edge of the note: inside the
+    /// editor and within a band of its top or bottom.
+    fn autoscroll_at(&self, frame: &Frame, x: f32, y: f32) -> Option<(f32, f32)> {
+        let r = frame.dom.nodes[frame.info.editor?].rect;
+        if x < r.x || x > r.x + r.w {
+            return None;
+        }
+        let near_top = y >= r.y && y < r.y + AUTOSCROLL_BAND;
+        let near_bottom = y > r.y + r.h - AUTOSCROLL_BAND && y <= r.y + r.h;
+        (near_top || near_bottom).then_some((x, y))
+    }
+
+    /// Move the head of the selection to the parked pointer. Runs before the scroll of each frame,
+    /// so the block it lands on is the one the last frame drew there.
+    pub fn autoscroll_extend(&mut self, frame: &Frame, fonts: &mut Fonts) {
+        let Some((x, y)) = self.autoscroll else { return };
+        let Some(off) = view::offset_at(&frame.dom, &frame.info, fonts, x, y) else { return };
+        if let Some(t) = self.tab_mut() {
+            let anchor = t.editor.buf.sels[0].anchor;
+            t.editor.buf.set_sels(vec![editor_core::Sel::new(anchor, off)]);
+        }
+    }
+
+    /// Scroll the note under a parked selection drag. Returns whether it moved, so the window keeps
+    /// drawing while the pointer sits still; at the end of the note the drag ends itself.
+    pub fn autoscroll_step(&mut self, frame: &Frame) -> bool {
+        let Some((_, y)) = self.autoscroll else { return false };
+        let Some(ed) = frame.info.editor else {
+            self.autoscroll = None;
+            return false;
+        };
+        // The same numbers the note's bar is drawn from: the whole height of the text, the box it
+        // shows in, and where the view is. The extent is behind them while a note is still being
+        // measured, and a gesture cannot wait for that.
+        let (total, box_h, cur) = {
+            let n = &frame.dom.nodes[ed];
+            (n.content_h, n.rect.h, n.scroll_y)
+        };
+        let down = y > frame.dom.nodes[ed].rect.y + box_h - AUTOSCROLL_BAND;
+        let limit = (total - box_h).max(0.0);
+        if (down && cur >= limit - 0.5) || (!down && cur <= 0.5) {
+            self.autoscroll = None;
+            return false;
+        }
+        let lines = if down { AUTOSCROLL_STEP } else { -AUTOSCROLL_STEP } / crate::shell::SCROLL_LINE;
+        self.scroll_editor(lines);
+        true
     }
 
     /// Mouse wheel. `lines` is positive when scrolling down.
     pub fn wheel(&mut self, frame: &Frame, x: f32, y: f32, lines: f32) {
-        self.wheel_mod(frame, x, y, lines, false);
+        self.wheel_mod(frame, x, y, WheelInput { lines, ..WheelInput::default() });
     }
 
     /// Mouse wheel with Ctrl (or Cmd) held: on a board this zooms about the pointer instead of
     /// scrolling it.
     pub fn ctrl_wheel(&mut self, frame: &Frame, x: f32, y: f32, lines: f32) {
-        self.wheel_mod(frame, x, y, lines, true);
+        self.wheel_mod(frame, x, y, WheelInput { lines, ctrl: true, ..WheelInput::default() });
     }
 
-    fn wheel_mod(&mut self, frame: &Frame, x: f32, y: f32, lines: f32, ctrl: bool) {
-        self.menu = None;
-        self.hover_preview = None;
+    /// A wheel event with everything the device and the modifier keys said about it.
+    pub fn wheel_input(&mut self, frame: &Frame, x: f32, y: f32, input: WheelInput) {
+        self.wheel_mod(frame, x, y, input);
+    }
+
+    fn wheel_mod(&mut self, frame: &Frame, x: f32, y: f32, input: WheelInput) {
+        let (lines, ctrl) = (input.lines, input.ctrl);
+        // A menu or a link preview that is open under the pointer scrolls: the wheel is how a list
+        // longer than the window is read, and closing the very thing under the pointer is how it
+        // used to answer.
+        if self.menu.is_some() {
+            if self.wheel_overlay(frame, "menu", lines, x, y) {
+                return;
+            }
+            self.menu = None;
+        }
+        if self.hover_preview.is_some() {
+            if self.wheel_overlay(frame, "hover-popover", lines, x, y) {
+                return;
+            }
+            self.hover_preview = None;
+        }
+        // A sideways swipe that no surface can use is not a vertical scroll: doing nothing is the
+        // honest answer, and it is what stops a two-finger flick from jumping a note.
+        if lines == 0.0 {
+            return;
+        }
         if self.exc_wheel(frame, x, y, lines, ctrl) {
             return;
         }
-        if self.kanban_wheel(frame, x, y, lines, ctrl) {
+        if self.kanban_wheel(frame, x, y, lines, input.shift) {
             return;
         }
         if self.diagram_zoom.is_some() {
@@ -643,6 +783,21 @@ impl App {
             let cur = frame.dom.nodes[node].scroll_y;
             self.scrolls.insert(id, (cur + lines * 40.0).clamp(0.0, frame.dom.max_scroll(node)));
         }
+    }
+
+    /// Scroll the overlay element `id` when the pointer is over it. Returns whether the wheel was
+    /// its, so the caller leaves it open instead of tearing it down under the pointer.
+    fn wheel_overlay(&mut self, frame: &Frame, id: &str, lines: f32, x: f32, y: f32) -> bool {
+        let Some(node) = frame.dom.by_id(id) else { return false };
+        if !frame.dom.nodes[node].rect.contains(x, y) {
+            return false;
+        }
+        let cur = frame.dom.nodes[node].scroll_y;
+        let max = frame.dom.max_scroll(node);
+        let to = (cur + lines * crate::shell::SCROLL_LINE).clamp(0.0, max);
+        // Nothing to scroll is still the overlay's wheel: it stays open.
+        self.scrolls.insert(id.to_string(), to);
+        true
     }
 
     /// Middle click: closes the tab under the pointer, or grabs a board.
@@ -690,6 +845,11 @@ impl App {
 
     /// The left button was released.
     pub fn release(&mut self) {
+        self.autoscroll = None;
+        self.press_at = None;
+        if self.scroll_drag.take().is_some() {
+            return;
+        }
         if self.diagram_drag.take().is_some() {
             return;
         }
@@ -721,11 +881,63 @@ impl App {
         self.kanban_release();
     }
 
+    /// Drop every gesture the pointer may be holding.
+    ///
+    /// A window that loses the focus does not get the button-up: the drag would outlive it and the
+    /// next move — in another window — would keep dragging an element nobody is holding. Ending
+    /// them here is what makes alt-tab, a lock screen and a lost window harmless. The board drags
+    /// commit through their own `*_release`, which is the same place the button-up lands.
+    pub fn cancel_gestures(&mut self) {
+        self.scroll_drag = None;
+        self.diagram_drag = None;
+        self.pane_drag = None;
+        self.side_drag = None;
+        self.explorer_drag = None;
+        self.clicked_dragged = false;
+        self.last_click = None;
+        self.video.scrub_release();
+        self.graph_slider_release();
+        // The node the pointer was on is not activated: a lost focus is not a click.
+        if let Some(g) = self.graph_view.as_mut() {
+            g.release();
+        }
+        self.canvas_release();
+        self.exc_release();
+        self.kanban_release();
+    }
+
+    /// The pointer left the window: what it was hovering is not under it any more, and a bar left
+    /// widened would stay widened over a spot nobody is pointing at.
+    pub fn pointer_left(&mut self) {
+        self.hover_action = None;
+        self.hover_at = None;
+        self.press_at = None;
+        self.scroll_hover = None;
+        self.tip = None;
+    }
+
     /// The pointer moved with no button held. Returns true when the frame must be redrawn.
     pub fn hover(&mut self, frame: &Frame, x: f32, y: f32) -> bool {
-        let action = frame.dom.action_at(x, y).map(|(_, a)| a.to_string());
+        // The bar is not a node: it is drawn by the painter, so the pointer has to find it by
+        // geometry. While it is on the bar it widens, and the hint under the window says what it
+        // does — otherwise the only affordance the bar has is that it exists.
+        let rail = crate::scrollbar::rail_at(frame, x, y).map(|r| r.node);
+        let rail_changed = rail != self.scroll_hover;
+        self.scroll_hover = rail;
+        self.hover_at = Some((x, y));
+        let action = if rail.is_some() {
+            Some("scroll:drag".to_string())
+        } else {
+            frame.dom.action_at(x, y).map(|(_, a)| a.to_string())
+        };
         let changed = action != self.hover_action;
         self.hover_action = action;
+        // A menu row under the pointer is the row the arrows would be on: one highlight, not two.
+        if let Some(i) = self.hover_action.as_deref().and_then(|a| a.strip_prefix("menu:")) {
+            if let (Ok(i), Some(m)) = (i.parse::<usize>(), &mut self.menu) {
+                m.selected = Some(i);
+            }
+        }
         let graph = match (graph_rect(frame), &mut self.graph_view) {
             (Some(rect), Some(g)) => {
                 // Over the settings panel no node is hovered.
@@ -735,7 +947,7 @@ impl App {
             _ => false,
         };
         let kanban = self.kanban_hover(x, y);
-        graph || kanban || changed
+        graph || kanban || changed || rail_changed
     }
 }
 

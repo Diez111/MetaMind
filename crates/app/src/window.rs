@@ -2,6 +2,7 @@
 //! Fully event-driven: the loop sleeps until input, a file change or a deadline (autosave,
 //! a notice timing out), and redraws at display rate only while something is animating.
 
+use metamind_app::cursor::Cursor;
 use metamind_app::welcome::Welcome;
 use metamind_app::{instance, ospref};
 use metamind_app::{recent, App, Frame, Key};
@@ -54,7 +55,7 @@ struct Win {
     mouse: (f32, f32),
     dragging: bool,
     animating: bool,
-    pointer: bool,
+    cursor: Cursor,
     last_anim: Instant,
     /// Time between animation frames, from the refresh rate of the window's monitor.
     frame_interval: Duration,
@@ -78,6 +79,20 @@ struct Win {
     shown: Arc<Mutex<Option<PathBuf>>>,
 }
 
+/// The system pointer for what the app decided: the shape says what the press will do, and the
+/// four it names beyond that are the ones a desktop app is expected to have.
+fn cursor_icon(cursor: Cursor) -> CursorIcon {
+    match cursor {
+        Cursor::Default => CursorIcon::Default,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::Pointer => CursorIcon::Pointer,
+        Cursor::EwResize => CursorIcon::EwResize,
+        Cursor::NsResize => CursorIcon::NsResize,
+        Cursor::Grab => CursorIcon::Grab,
+        Cursor::Grabbing => CursorIcon::Grabbing,
+    }
+}
+
 /// A pop-out window and the per-window state that `Win` holds for the main window.
 struct Pop {
     id: u32,
@@ -88,7 +103,7 @@ struct Pop {
     frame: Option<Frame>,
     mouse: (f32, f32),
     dragging: bool,
-    pointer: bool,
+    cursor: Cursor,
     ime_area: Option<metamind_ui::Rect>,
 }
 
@@ -192,6 +207,18 @@ impl Win {
                 None => None,
             };
             self.frame = Some(metamind_app::render_window(app, &mut self.fonts, pixmap, scale, solo));
+            // A selection dragged against the edge of the note scrolls while the pointer sits
+            // still: the head moves first, with the blocks the last frame drew, and then the note
+            // moves. Both need the window to draw again, which is the only thing that keeps a
+            // parked pointer alive.
+            if app.autoscroll.is_some() {
+                if let Some(frame) = &self.frame {
+                    app.autoscroll_extend(frame, &mut self.fonts);
+                    if app.autoscroll_step(frame) {
+                        window.request_redraw();
+                    }
+                }
+            }
             if let (true, Some(frame)) = (app.screenshot, &self.frame) {
                 app.copy_screenshot(frame, pixmap, scale);
                 // The notice shows on the next frame; the copied one is this frame, without it.
@@ -294,7 +321,7 @@ impl Win {
             std::mem::swap(&mut w.frame, &mut p.frame);
             std::mem::swap(&mut w.mouse, &mut p.mouse);
             std::mem::swap(&mut w.dragging, &mut p.dragging);
-            std::mem::swap(&mut w.pointer, &mut p.pointer);
+            std::mem::swap(&mut w.cursor, &mut p.cursor);
             std::mem::swap(&mut w.ime_area, &mut p.ime_area);
         };
         swap(self, i);
@@ -362,7 +389,7 @@ impl Win {
                 frame: None,
                 mouse: (0.0, 0.0),
                 dragging: false,
-                pointer: false,
+                cursor: Cursor::Default,
                 ime_area: None,
             });
         }
@@ -519,12 +546,13 @@ impl Win {
         }
     }
 
-    /// Show a hand over things that can be clicked.
-    fn set_pointer(&mut self, pointer: bool) {
-        if pointer != self.pointer {
-            self.pointer = pointer;
+    /// Show the pointer the shape the spot asks for. Only the window that changed talks to the
+    /// compositor: setting the same icon on every mouse move is a request per move.
+    fn set_cursor(&mut self, cursor: Cursor) {
+        if cursor != self.cursor {
+            self.cursor = cursor;
             if let Some(w) = &self.window {
-                w.set_cursor(if pointer { CursorIcon::Pointer } else { CursorIcon::Default });
+                w.set_cursor(cursor_icon(cursor));
             }
         }
     }
@@ -566,8 +594,10 @@ impl Win {
                 self.mouse = (position.x as f32 / scale, position.y as f32 / scale);
                 if let Some(dom) = &self.welcome_dom {
                     let changed = welcome.hover(dom, self.mouse.0, self.mouse.1);
-                    let pointer = welcome.hover_action.is_some();
-                    self.set_pointer(pointer);
+                    // The welcome screen is a list of vaults: a row takes the press, nothing else
+                    // does, so there is no text to put a caret in and no divider to drag.
+                    let cursor = if welcome.hover_action.is_some() { Cursor::Pointer } else { Cursor::Default };
+                    self.set_cursor(cursor);
                     if !changed {
                         return;
                     }
@@ -578,6 +608,12 @@ impl Win {
                     let vault = welcome.click(dom, self.mouse.0, self.mouse.1);
                     self.chosen(vault);
                 }
+            }
+            // Leaving the window ends the hover but not a gesture: a drag that runs past the edge
+            // keeps following the pointer, and dropping it here would cut a selection short.
+            WindowEvent::CursorLeft { .. } if !self.dragging => {
+                self.set_cursor(Cursor::Default);
+                self.request_redraw();
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
@@ -713,7 +749,13 @@ impl Win {
                 app.save_all();
                 el.exit();
             }
-            WindowEvent::Focused(false) => app.save_all(),
+            // The button-up will never arrive: the drag would outlive the window that owns it,
+            // and the next move would keep dragging something nobody is holding.
+            WindowEvent::Focused(false) => {
+                app.cancel_gestures();
+                app.save_all();
+                self.dragging = false;
+            }
             // These preferences have no change event on every OS, so they are re-read on focus.
             WindowEvent::Focused(true) => {
                 let moved = app.is_popped(app.pane) || self.solo.is_some();
@@ -768,6 +810,16 @@ impl Win {
                         app.exc_space(true);
                     }
                 }
+                // The keyboard asked to see a row of a list it moved on: the frame on screen is
+                // the only one that knows how tall that list is.
+                if let (Some(frame), Some(row)) = (&self.frame, app.reveal_row.take()) {
+                    app.reveal_explorer(frame, row);
+                }
+                // The keyboard asked to see a row of a list it moved on: the frame on screen is
+                // the only one that knows how tall that list is.
+                if let (Some(frame), Some(row)) = (&self.frame, app.reveal_row.take()) {
+                    app.reveal_explorer(frame, row);
+                }
                 if !consumed && !self.mods.control_key() && !self.mods.alt_key() {
                     if let Some(text) = &event.text {
                         app.text_input(text);
@@ -788,12 +840,14 @@ impl Win {
                 let Some(frame) = &self.frame else { return };
                 if self.dragging {
                     app.drag(frame, &mut self.fonts, self.mouse.0, self.mouse.1);
+                    let cursor = app.cursor_while_dragging(frame, self.mouse.0, self.mouse.1);
+                    self.set_cursor(cursor);
                     self.request_redraw();
                 } else {
                     let (x, y, ctrl) = (self.mouse.0, self.mouse.1, self.mods.control_key());
                     let changed = app.hover(frame, x, y) | app.hover_link(frame, &mut self.fonts, x, y, ctrl);
-                    let pointer = app.hover_action.is_some();
-                    self.set_pointer(pointer);
+                    let cursor = app.cursor_at(frame, x, y);
+                    self.set_cursor(cursor);
                     if changed {
                         self.request_redraw();
                     }
@@ -830,17 +884,42 @@ impl Win {
                     self.request_redraw();
                 }
             }
+            // Leaving the window ends the hover but not a gesture: a drag that runs past the edge
+            // keeps following the pointer, and dropping it here would cut a selection short.
+            WindowEvent::CursorLeft { .. } if !self.dragging => {
+                app.pointer_left();
+                self.set_cursor(Cursor::Default);
+                self.request_redraw();
+            }
             WindowEvent::MouseWheel { delta, .. } => {
-                let lines = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => -y * 3.0,
-                    MouseScrollDelta::PixelDelta(p) => -(p.y as f32) / 20.0,
-                };
-                if let Some(frame) = &self.frame {
-                    if self.mods.control_key() || self.mods.super_key() {
-                        app.ctrl_wheel(frame, self.mouse.0, self.mouse.1, lines);
-                    } else {
-                        app.wheel(frame, self.mouse.0, self.mouse.1, lines);
+                // A notch is three rows, which is what browsers and GTK agree on. A trackpad sends
+                // pixels, and they travel 1:1 with the content: scaling them to lines and back is
+                // the round trip that made every swipe move twice as far as the fingers.
+                let mut input = metamind_app::WheelInput::default();
+                match delta {
+                    MouseScrollDelta::LineDelta(x, y) => {
+                        input.lines = -y * 3.0;
+                        input.h_lines = x * 3.0;
                     }
+                    MouseScrollDelta::PixelDelta(p) => {
+                        input.precise = true;
+                        input.lines = -(p.y as f32) / metamind_app::shell::SCROLL_LINE;
+                        input.h_lines = p.x as f32 / metamind_app::shell::SCROLL_LINE;
+                    }
+                }
+                input.shift = self.mods.shift_key();
+                input.alt = self.mods.alt_key();
+                input.ctrl = self.mods.control_key() || self.mods.super_key();
+                // Shift turns the wheel on its side, which is how a horizontal list is read on a
+                // mouse; Alt moves three rows at a time, for a note long enough to want it.
+                if input.shift && input.h_lines == 0.0 {
+                    std::mem::swap(&mut input.lines, &mut input.h_lines);
+                }
+                if input.alt {
+                    input.lines *= 3.0;
+                }
+                if let Some(frame) = &self.frame {
+                    app.wheel_input(frame, self.mouse.0, self.mouse.1, input);
                     self.request_redraw();
                 }
             }
@@ -1024,7 +1103,7 @@ pub fn run(vault: Option<&Path>, note: Option<&str>, profile: bool) -> i32 {
         mouse: (0.0, 0.0),
         dragging: false,
         animating: false,
-        pointer: false,
+        cursor: Cursor::Default,
         last_anim: started,
         frame_interval: Duration::from_millis(16),
         started,

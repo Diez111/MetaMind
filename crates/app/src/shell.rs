@@ -274,6 +274,8 @@ pub enum Focus {
     Editor,
     Search,
     Prompt,
+    /// The file explorer has the keys: the arrows walk the rows and Enter opens one.
+    Explorer,
     /// The calendar pane of the left sidebar has the keys: the arrows move the selected day.
     Calendar,
 }
@@ -343,6 +345,26 @@ pub struct SideDrag {
     pub start_x: f32,
     /// Width the sidebar had when it was grabbed.
     pub width: f32,
+}
+
+/// A scrollbar held by the pointer: the element whose bar it is, and where inside its thumb the
+/// pointer grabbed, so the content follows the bar instead of jumping under the hand.
+#[derive(Clone, Debug)]
+pub struct ScrollDrag {
+    /// The element the bar belongs to, as the frame that started the drag named it.
+    pub id: ScrollOwner,
+    /// Pixels from the top of the thumb to where the pointer grabbed it.
+    pub grab: f32,
+}
+
+/// Who owns a scroll, once the frame that drew it is gone. Element ids are per frame, so a drag
+/// that outlives one frame has to name its target by something that survives a rebuild.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ScrollOwner {
+    /// The note of a pane's tab: its scroll lives in `top_block`/`scroll_px`, not in the DOM.
+    Note(usize, usize),
+    /// A scroller of the shell, by element id (`files`, `prompt-results`, ...).
+    Element(String),
 }
 
 pub const TREE_ROW_HEIGHT: f32 = 26.0;
@@ -422,6 +444,15 @@ impl Tab {
             self.scroll_px += px + std::mem::take(&mut self.scroll_pending);
         }
     }
+    /// Put the top of the view at `y`, an offset into the note's own pixels. The bar of a note is
+    /// dragged to a place, not by a count of blocks, and the block that place falls in is what
+    /// the next layout anchors to.
+    pub fn scroll_to_offset(&mut self, y: f32) {
+        let (block, into) = self.extent.block_at(y);
+        self.top_block = block;
+        self.scroll_px = into;
+        self.scroll_pending = 0.0;
+    }
     /// Move part of the pending scroll into the view.
     pub fn step_scroll(&mut self) {
         // A fixed share per frame: fast at first, slowing into place.
@@ -486,6 +517,10 @@ pub struct App {
     pub config: VaultConfig,
     pub theme: Theme,
     pub dark: bool,
+    /// Size of the prose, in logical pixels: split and zoom scale from it.
+    pub font_px: f32,
+    /// Tooltip text under the pointer, if any.
+    pub tip: Option<String>,
     /// The OS light/dark preference, when the window system reports one.
     pub system_dark: Option<bool>,
     /// The OS asks for minimal motion: themes see `prefers-reduced-motion`, panels stop animating.
@@ -539,6 +574,10 @@ pub struct App {
     /// Folders the explorer shows open. Everything else is collapsed, which is how the tree
     /// starts: the set is the exception, so an empty one means a fully folded tree.
     pub expanded: HashSet<String>,
+    /// The bar the pointer is on, so it widens and the hint names it. Rebuilt each frame.
+    pub scroll_hover: Option<metamind_ui::NodeId>,
+    /// The bar the pointer is dragging, if any.
+    pub scroll_drag: Option<ScrollDrag>,
     pub prompt: Option<Prompt>,
     pub search_query: String,
     pub search_results: Vec<SearchResult>,
@@ -585,6 +624,11 @@ pub struct App {
     pub plugins: crate::plugins::PluginState,
     /// The action of the element under the pointer, for `:hover` styling and the status hint.
     pub hover_action: Option<String>,
+    /// Where the pointer is, so the frame marks the node it is on instead of every node that
+    /// shares the action. Survives a rebuild the way a name does not.
+    pub hover_at: Option<(f32, f32)>,
+    /// Where the button went down, while it is held. The node under it is painted `:active`.
+    pub press_at: Option<(f32, f32)>,
     /// An explorer row being pressed or dragged.
     pub explorer_drag: Option<ExplorerDrag>,
     pub suggest: Option<crate::suggest::Suggest>,
@@ -669,6 +713,16 @@ pub struct App {
     pub last_click: Option<(std::time::Instant, (f32, f32))>,
     /// A drag happened since that press, so the next one cannot be its second half.
     pub clicked_dragged: bool,
+    /// The row of the explorer the keyboard is on, when the explorer has the keys.
+    pub explorer_sel: Option<usize>,
+    /// A row the keyboard asked to see: the layer that draws the list scrolls it into view, with
+    /// the height it actually has instead of a guess from the window.
+    pub reveal_row: Option<usize>,
+    /// How many presses this chain has: one puts the caret, two take a word, three a paragraph.
+    pub click_count: u8,
+    /// Where the pointer parked while dragging a selection past the edge of the note. While it is
+    /// here and the pointer is in the band, the note scrolls on its own and the selection follows.
+    pub autoscroll: Option<(f32, f32)>,
     /// Off in headless use (tests, screenshots) so they never touch the user's clipboard;
     /// copies then stay inside the application.
     pub system_clipboard: bool,
@@ -937,6 +991,8 @@ impl App {
             store,
             theme,
             dark,
+            font_px: 15.0,
+            tip: None,
             system_dark: None,
             reduced_motion: false,
             high_contrast: false,
@@ -967,6 +1023,8 @@ impl App {
             left_w: SIDE_W_DEFAULT,
             right_w: SIDE_W_DEFAULT,
             side_drag: None,
+            scroll_hover: None,
+            scroll_drag: None,
             panel: Panel::Files,
             focus: Focus::Editor,
             expanded: HashSet::new(),
@@ -1002,6 +1060,8 @@ impl App {
             fuzzy: Fuzzy::new(),
             plugins: Default::default(),
             hover_action: None,
+            hover_at: None,
+            press_at: None,
             explorer_drag: None,
             suggest: None,
             hover_preview: None,
@@ -1033,6 +1093,10 @@ impl App {
             video_fullscreen: false,
             last_click: None,
             clicked_dragged: false,
+            click_count: 0,
+            autoscroll: None,
+            explorer_sel: None,
+            reveal_row: None,
             system_clipboard: false,
             clip: String::new(),
         })
@@ -1137,6 +1201,108 @@ impl App {
 
     pub fn tree_rows(&self) -> &[TreeRow] {
         self.tree.as_deref().unwrap_or(&[])
+    }
+
+    /// The explorer's rows, built if the frame has not asked for them yet: a keyboard that moves
+    /// into the list cannot wait for the next draw to learn what is in it.
+    pub fn ensure_tree(&mut self) {
+        if self.tree.is_none() {
+            self.tree = Some(self.build_tree());
+        }
+    }
+
+    /// Move the keyboard between the note and the explorer: Ctrl+Tab, and Ctrl+Shift+Tab back.
+    pub fn cycle_focus(&mut self, forward: bool) {
+        if self.focus == Focus::Explorer || !forward {
+            self.focus = Focus::Editor;
+            return;
+        }
+        self.ensure_tree();
+        self.focus = Focus::Explorer;
+        // The row the note on screen lives in, so the keyboard starts where the reader is.
+        let path = self.tab().map(|t| t.path.clone());
+        let at = path.and_then(|p| self.tree_rows().iter().position(|r| r.path == p));
+        self.explorer_sel = Some(at.unwrap_or(0));
+        self.reveal_row = self.explorer_sel;
+    }
+
+    /// The keys the explorer takes while it has them: the arrows walk the rows, Enter opens the
+    /// one the keyboard is on and Escape gives the note back.
+    fn explorer_key(&mut self, key: &Key) -> bool {
+        let rows = self.tree_rows().len();
+        if rows == 0 {
+            return false;
+        }
+        let cur = self.explorer_sel.unwrap_or(0).min(rows - 1);
+        let go = |at: usize| (Some(at), Some(at));
+        match key.key.as_str() {
+            "ArrowDown" => {
+                let (sel, reveal) = go((cur + 1).min(rows - 1));
+                self.explorer_sel = sel;
+                self.reveal_row = reveal;
+                true
+            }
+            "ArrowUp" => {
+                let (sel, reveal) = go(cur.saturating_sub(1));
+                self.explorer_sel = sel;
+                self.reveal_row = reveal;
+                true
+            }
+            "Home" => {
+                let (sel, reveal) = go(0);
+                self.explorer_sel = sel;
+                self.reveal_row = reveal;
+                true
+            }
+            "End" => {
+                let (sel, reveal) = go(rows - 1);
+                self.explorer_sel = sel;
+                self.reveal_row = reveal;
+                true
+            }
+            "ArrowRight" | "ArrowLeft" => {
+                // A folder opens and closes with the arrows, which is how a tree is walked.
+                let Some(row) = self.tree_rows().get(cur).cloned().filter(|r| r.folder) else { return false };
+                let open = self.folder_open(&row.path);
+                if open == (key.key == "ArrowLeft") {
+                    self.run(&format!("toggle-folder:{}", row.path));
+                }
+                true
+            }
+            "Enter" => {
+                let Some(row) = self.tree_rows().get(cur).cloned() else { return false };
+                if row.folder {
+                    self.run(&format!("toggle-folder:{}", row.path));
+                } else {
+                    let path = row.path.clone();
+                    self.open_note(&path);
+                    self.focus = Focus::Editor;
+                }
+                true
+            }
+            "Escape" => {
+                self.focus = Focus::Editor;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Scroll the explorer so `row` shows, with the height the list actually has. The window calls
+    /// this with the frame on screen, which is the only place that knows how tall the list is.
+    pub fn reveal_explorer(&mut self, frame: &crate::Frame, row: usize) {
+        let Some(node) = frame.dom.by_id("files") else { return };
+        let box_h = frame.dom.nodes[node].rect.h;
+        let top = row as f32 * TREE_ROW_HEIGHT;
+        let cur = frame.dom.nodes[node].scroll_y;
+        let to = if top < cur {
+            top
+        } else if top + TREE_ROW_HEIGHT > cur + box_h {
+            top + TREE_ROW_HEIGHT - box_h
+        } else {
+            return;
+        };
+        self.scrolls.insert("files".to_string(), to.max(0.0));
     }
 
     /// The explorer order, as `fileSortOrder` in `app.json` names it.
@@ -2494,6 +2660,15 @@ impl App {
         if let Some(r) = self.modal_key(&key) {
             return r;
         }
+        // Ctrl+Tab walks the keyboard between the note and the explorer. Tab alone indents, which
+        // is why the cycle keeps to the modifier every desktop app gives it.
+        if key.ctrl && key.key == "Tab" {
+            self.cycle_focus(!key.shift);
+            return true;
+        }
+        if self.focus == Focus::Explorer && self.explorer_key(&key) {
+            return true;
+        }
         if self.calendar_key(&key) {
             return true;
         }
@@ -2578,6 +2753,8 @@ impl App {
                 }
                 true
             }
+            // A letter with the explorer focused is not a note edit: the list takes the arrows.
+            Focus::Explorer => false,
             Focus::Search => {
                 match key.key.as_str() {
                     "Escape" => self.focus = Focus::Editor,
@@ -2747,6 +2924,8 @@ impl App {
                 self.refresh_prompt();
             }
             Focus::Search => self.search_query.push_str(text),
+            // A letter with the explorer focused is not a note edit: the list takes the arrows.
+            Focus::Explorer => {}
             // A letter with the calendar pane focused is not a note edit; the shortcuts still run.
             Focus::Calendar => {}
             // The sheet covers the note: a printable key belongs to the question, never to a note

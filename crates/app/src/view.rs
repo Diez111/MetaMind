@@ -288,6 +288,31 @@ impl Extent {
         self.recount();
     }
 
+    /// Scale every measured height and start by k, so a font change keeps the scroll place
+    /// instead of jumping until the next measuring pass walks the note again.
+    pub fn rescale(&mut self, k: f32) {
+        if !k.is_finite() || k <= 0.0 { return; }
+        for h in &mut self.heights {
+            if let Some(v) = h { *v *= k; }
+        }
+        for s in &mut self.start { *s *= k; }
+    }
+
+    /// The block y falls in, and how far into it. The inverse of start_of, used when the
+    /// bar of the note is dragged to a place instead of scrolled by a count.
+    pub fn block_at(&self, y: f32) -> (usize, f32) {
+        let n = self.start.len().saturating_sub(1);
+        if n == 0 {
+            return (0, y.max(0.0));
+        }
+        let (mut lo, mut hi) = (0usize, n - 1);
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if self.start[mid] <= y { lo = mid } else { hi = mid - 1; }
+        }
+        (lo, (y - self.start[lo]).max(0.0))
+    }
+
     /// The blocks the measuring pass takes this frame, if there are any left.
     fn next_batch(&self) -> Option<std::ops::Range<usize>> {
         let n = self.heights.len();

@@ -681,6 +681,8 @@ impl App {
                 self.refresh_prompt();
             }
             Focus::Search => self.search_query.push_str(text.lines().next().unwrap_or("")),
+            // The list moves with the arrows; a letter there is a shortcut or nothing.
+            Focus::Explorer => {}
             Focus::Calendar => {}
             Focus::Editor if self.canvas_active() => self.canvas_text(&text),
             Focus::Editor if self.exc_active() => {
