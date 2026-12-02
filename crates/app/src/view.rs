@@ -3562,7 +3562,7 @@ fn diagram_zoom(app: &App, dom: &mut Dom, viewport_h: f32, rich: &mut Vec<crate:
 /// Prompts, the hover preview, settings, menus and notices, over the window.
 /// Width the settings panel is drawn at (`.modal.mod-settings` in `base.css`) plus the margin it
 /// keeps off the edges of the window: a narrower window gives it the width the window has.
-const SETTINGS_W: f32 = 900.0;
+const SETTINGS_W: f32 = 1120.0;
 /// Width of the window below which a row of the settings panel puts its control under its label:
 /// the category column, the 216 px control column and a label with room for a word do not fit in
 /// a phone side by side.
@@ -3576,24 +3576,26 @@ pub const SETTINGS_SINGLE_W: f32 = 700.0;
 /// (`is-compact`) and its category column narrows, and in a phone-sized window the rows fold
 /// (`is-narrow`), so the panel and everything in it stays between the edges of the window.
 fn fold_settings(app: &App, dom: &mut Dom) {
-    if app.window_w >= SETTINGS_W + 24.0 {
-        return;
-    }
     let Some(n) = dom.nodes.iter_mut().find(|n| n.el.classes.iter().any(|c| c == "mod-settings")) else {
         return;
     };
-    n.el.classes.push("is-compact".to_string());
-    if app.window_w < SETTINGS_ROW_W {
-        n.el.classes.push("is-narrow".to_string());
-    }
-    // Under a phone's width the panel is one screen at a time: the categories, or the page.
-    if app.window_w < SETTINGS_SINGLE_W {
-        n.el.classes.push("is-single".to_string());
+    // The panel takes the width the window can give, never more than its own: 1120 on a desktop,
+    // the window minus its margin on anything smaller.
+    let cap = SETTINGS_W.min(app.window_w - 24.0);
+    if app.window_w < SETTINGS_W + 24.0 {
+        n.el.classes.push("is-compact".to_string());
+        if app.window_w < SETTINGS_ROW_W {
+            n.el.classes.push("is-narrow".to_string());
+        }
+        // Under a phone's width the panel is one screen at a time: the categories, or the page.
+        if app.window_w < SETTINGS_SINGLE_W {
+            n.el.classes.push("is-single".to_string());
+        }
     }
     // The style the panel already carries is where it lands on the window; the cap on its width
     // goes in front of it.
     let style = n.el.inline_style.take().unwrap_or_default();
-    n.el.inline_style = Some(format!("max-width: {:.1}px; {style}", app.window_w - 24.0));
+    n.el.inline_style = Some(format!("max-width: {cap:.1}px; {style}"));
 }
 
 fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32, info: &mut ViewInfo) {
@@ -3680,16 +3682,19 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
     fold_settings(app, dom);
     if let Some(m) = &app.menu {
         // Open toward the inside of the window when there is no room at the pointer.
-        let x =
-            if m.x + crate::menu::WIDTH > app.window_w { (m.x - crate::menu::WIDTH).max(0.0) } else { m.x };
-        let y = if m.y + m.height() > viewport_h { (viewport_h - m.height()).max(0.0) } else { m.y };
+        // On a phone the menu is as wide as the window allows; on a short window it never runs
+        // past the bottom edge, and the list inside scrolls instead of leaving rows unreachable.
+        let w = crate::menu::WIDTH.min((app.window_w - 8.0).max(160.0));
+        let x = if m.x + w > app.window_w { (m.x - w).max(0.0) } else { m.x };
+        let max_h = (viewport_h - 16.0).max(120.0);
+        let h = m.height().min(max_h);
+        let y = if m.y + h > viewport_h { (viewport_h - h).max(8.0) } else { m.y };
         let t = app.anims.t("menu");
         // Fen and up into place: four pixels of travel is enough to read as an entrance and not
         // as a box that was always there. It ends exactly where the pointer asked for it.
-        let el = El::div().class("menu").style(&format!(
-            "left: {x:.1}px; top: {:.1}px; width: {:.0}px; opacity: {:.2}",
+        let el = El::div().class("menu").id("menu").style(&format!(
+            "left: {x:.1}px; top: {:.1}px; width: {w:.0}px; max-height: {max_h:.0}px; opacity: {:.2}",
             y - 4.0 * (1.0 - t),
-            crate::menu::WIDTH,
             0.5 + 0.5 * t
         ));
         let menu = dom.add(0, el);

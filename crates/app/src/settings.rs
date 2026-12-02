@@ -2529,8 +2529,8 @@ pub fn modal(app: &App, dom: &mut Dom) {
     let mut style = format!("margin-bottom: {footer:.0}px; ");
     // The panel asks for 620 px, which is more than a small window has: it takes the height the
     // window can give, so it never sticks out of the top with its bar cut.
-    let room = (app.window_h - footer - 16.0).max(320.0);
-    style.push_str(&format!("height: {:.0}px; ", room.min(620.0)));
+    let room = (app.window_h - footer - 16.0).max(180.0);
+    style.push_str(&format!("height: {:.0}px; ", room.min(760.0)));
     if t < 1.0 {
         style.push_str(&format!("margin-top: {:.1}px; ", 14.0 * (1.0 - t)));
     }

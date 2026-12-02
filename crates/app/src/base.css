@@ -308,7 +308,7 @@ body {
 .hover-popover { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background-color: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow-y: auto }
 .hover-popover-title { font-weight: 600; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .hover-popover-empty { color: var(--text-muted); font-size: var(--font-ui-small) }
-.menu { position: absolute; background-color: #262626; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 4px; display: flex; flex-direction: column; overflow: hidden; overflow-y: auto; overflow-x: hidden }
+.menu { position: absolute; background-color: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 4px; display: flex; flex-direction: column; overflow: hidden; overflow-y: auto; overflow-x: hidden }
 .menu-item { height: 28px; padding: 0 10px; border-radius: var(--radius-s); display: flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--text-normal) }
 .menu-item.is-selected, .menu-item:hover { background-color: var(--background-modifier-hover) }
 .menu-item .svg-icon { color: var(--text-muted) }
@@ -496,7 +496,7 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 .markdown-source-view.is-readable-line-width, .markdown-reading-view.is-readable-line-width { display: flex; flex-direction: column; align-items: center }
 .is-readable-line-width > * { width: 100%; max-width: var(--file-line-width) }
 .modal-container { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; background-color: var(--background-modifier-cover, rgba(0, 0, 0, 0.72)) }
-.modal.mod-settings { width: 900px; height: 620px; display: flex; flex-direction: column; background-color: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden }
+.modal.mod-settings { width: 1120px; height: 760px; display: flex; flex-direction: column; background-color: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden }
 .settings-topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; flex-shrink: 0; background-color: var(--background-secondary); border-bottom: 1px solid var(--background-modifier-border) }
 .settings-topbar-title { flex-shrink: 0; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--text-normal); min-width: 62px }
 .settings-topbar-hint { color: var(--text-faint); font-size: var(--font-ui-smaller); white-space: nowrap; flex-shrink: 0; margin-left: auto; padding-left: 8px }
@@ -512,7 +512,7 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 /* `min-height: 0` is what lets a flex child be shorter than its content: without it the
    panel's children refuse to shrink and the settings rows paint below the modal's edge. */
 .settings-body { display: flex; flex-grow: 1; min-height: 0; overflow: hidden }
-.vertical-tab-header { width: 212px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; background-color: var(--background-secondary); border-right: 1px solid var(--background-modifier-border) }
+.vertical-tab-header { width: 212px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; background-color: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); overflow-y: auto; min-height: 0 }
 .vertical-tab-header-group-title { color: var(--text-faint); font-size: var(--font-ui-smaller); padding: 4px 10px 6px 10px; font-weight: 600 }
 .vertical-tab-nav-item { display: flex; align-items: center; gap: 10px; margin: 0 6px; padding: 7px 10px; border: 1px solid transparent; border-radius: var(--radius-s); color: var(--text-muted); font-size: 14px; cursor: pointer }
 .vertical-tab-nav-item:hover { background-color: var(--background-modifier-hover); color: var(--text-normal) }
