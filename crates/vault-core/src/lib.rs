@@ -1,4 +1,4 @@
-//! Vault model for MetaMind.
+//! Vault model for MetMind.
 
 pub mod cache;
 pub mod config;

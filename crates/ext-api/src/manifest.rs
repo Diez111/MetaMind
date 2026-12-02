@@ -21,11 +21,11 @@ pub struct Manifest {
     #[serde(default)]
     pub is_desktop_only: bool,
     #[serde(default)]
-    pub metamind: MetaMindSection,
+    pub metamind: MetMindSection,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
-pub struct MetaMindSection {
+pub struct MetMindSection {
     pub permissions: Option<Vec<String>>,
 }
 

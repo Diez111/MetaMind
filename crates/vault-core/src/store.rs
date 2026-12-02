@@ -43,7 +43,7 @@ pub enum WriteError {
 impl std::fmt::Display for WriteError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            WriteError::Conflict { .. } => write!(f, "file was modified outside MetaMind"),
+            WriteError::Conflict { .. } => write!(f, "file was modified outside MetMind"),
             WriteError::Io(e) => write!(f, "{e}"),
         }
     }

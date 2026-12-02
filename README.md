@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="packaging/metamind.svg" width="104" alt="MetaMind icon">
+<img src="packaging/metamind.svg" width="104" alt="MetMind icon">
 
-# MetaMind
+# MetMind
 
 **A fast, native Markdown knowledge base. Plain files, linked thinking, no Electron.**
 
 [![CI](https://github.com/Diez111/MetaMind/actions/workflows/ci.yml/badge.svg)](https://github.com/Diez111/MetaMind/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Diez111/MetaMind?color=f47a30)](https://github.com/Diez111/MetaMind/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Diez111/MetMind?color=f47a30)](https://github.com/Diez111/MetaMind/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-34264e)](#license)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
 
@@ -15,7 +15,7 @@
 [Features](FEATURES.md) ·
 [Roadmap](ROADMAP.md)
 
-<img src="docs/img/editor.png" alt="MetaMind editing a note with highlighted code and typeset math" width="880">
+<img src="docs/img/editor.png" alt="MetMind editing a note with highlighted code and typeset math" width="880">
 
 </div>
 
@@ -23,7 +23,7 @@
 
 This repository is a **fork** of
 [siddarth1872004/RustSidian](https://github.com/siddarth1872004/RustSidian), the original Rust
-Markdown knowledge base that also goes by the name *MetaMind*. The upstream history is kept as it
+Markdown knowledge base that also goes by the name *MetMind*. The upstream history is kept as it
 is, under the same MIT OR Apache-2.0 licence; `git remote add upstream
 https://github.com/siddarth1872004/RustSidian` is all a checkout needs to follow it.
 
@@ -40,10 +40,10 @@ What this fork adds on top of the original, and where to look for it:
   fixed offset; the paper is dots, a grid, ruled lines or nothing, and the choice is saved in the
   file's `appState`.
 
-## Why MetaMind
+## Why MetMind
 
 - **Your notes stay yours.** A vault is a folder of Markdown files. Open an existing vault as it
-  is; MetaMind keeps its own data in `.metamind/` and never rewrites what it does not
+  is; MetMind keeps its own data in `.metamind/` and never rewrites what it does not
   understand.
 - **Fast.** A 19 MB native binary with no browser engine inside. It opens 5,000 notes in under
   100 ms, uses about 34 MB of RAM idle at 10,000 notes, and uses no CPU while you're not typing.
@@ -96,13 +96,13 @@ against `SHA256SUMS.txt`.
 
 | System | Archive | Notes |
 |---|---|---|
-| Windows 10/11 x64 | `metamind-*-windows-x86_64-setup.exe` or `.zip` | The installer needs no administrator rights, adds a Start menu entry, handles `metamind://` links and offers MetaMind under "Open with" for `.md` files. Or unzip anywhere and run `metamind.exe` |
+| Windows 10/11 x64 | `metamind-*-windows-x86_64-setup.exe` or `.zip` | The installer needs no administrator rights, adds a Start menu entry, handles `metamind://` links and offers MetMind under "Open with" for `.md` files. Or unzip anywhere and run `metamind.exe` |
 | macOS (Apple silicon / Intel) | `metamind-*-macos-arm64.tar.gz` / `macos-x86_64` | Unsigned: right-click → Open the first time |
 | Linux x64 | `metamind-*-linux-x86_64.tar.gz` | Needs `libxkbcommon-x11` on X11 (`sudo apt install libxkbcommon-x11-0`) and `wl-clipboard`, `xclip` or `xsel` for copy and paste |
 
 On Linux, `packaging/metamind.desktop` and `packaging/metamind.svg` add a menu entry when
 copied to `~/.local/share/applications` and `~/.local/share/icons/hicolor/scalable/apps`.
-The entry also offers MetaMind for Markdown files and `metamind://` links; run
+The entry also offers MetMind for Markdown files and `metamind://` links; run
 `update-desktop-database ~/.local/share/applications` after copying, and
 `xdg-mime default metamind.desktop x-scheme-handler/metamind` to make it the link handler.
 
@@ -111,7 +111,7 @@ The entry also offers MetaMind for Markdown files and `metamind://` links; run
 Requires stable Rust 1.92 or later. Every dependency is pure Rust.
 
 ```sh
-git clone https://github.com/siddarth1872004/MetaMind && cd MetaMind
+git clone https://github.com/siddarth1872004/MetMind && cd MetMind
 cargo build --release -p metamind          # target/release/metamind
 target/release/metamind examples/vault     # open the sample vault
 target/release/metamind help               # CLI: index, search, export, doctor, screenshot

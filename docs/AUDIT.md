@@ -1,4 +1,4 @@
-# Auditoría de MetaMind — 23 noviembre 2026
+# Auditoría de MetMind — 23 noviembre 2026
 
 Un inventario medido, no una opinión. Cada punto trae el comando que lo produce, para que se pueda
 volver a correr.

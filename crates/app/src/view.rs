@@ -2713,7 +2713,7 @@ fn embeds(
                     body,
                     El::div()
                         .class("media-card-action")
-                        .text("Reproducir en MetaMind")
+                        .text("Reproducir en MetMind")
                         .action(format!("video:open:{source}|{rel}")),
                 );
                 continue;
@@ -2728,7 +2728,7 @@ fn embeds(
                 El::div()
                     .class("media-card-action")
                     .text(if crate::video::is_video(rel) {
-                        "Reproducir en MetaMind"
+                        "Reproducir en MetMind"
                     } else {
                         "Abrir con el reproductor del sistema"
                     })
@@ -2780,7 +2780,7 @@ fn youtube_card(app: &App, dom: &mut Dom, view: NodeId, link: &crate::youtube::L
             El::div()
                 .class("media-card-action")
                 .class_if(waiting, "is-busy")
-                .text(if waiting { "Preparando el video…" } else { "Reproducir en MetaMind" })
+                .text(if waiting { "Preparando el video…" } else { "Reproducir en MetMind" })
                 .action(format!("youtube:open:{}", link.url)),
         );
         dom.add(
@@ -2826,15 +2826,15 @@ fn board_embed(app: &App, dom: &mut Dom, view: NodeId, rel: &str, info: &mut Vie
         dom.add(holder, El::div().class("rich-notice").text(text));
     };
     let Some(board) = board else {
-        notice(dom, format!("Excalidraw: {name} no está en la bóveda"));
+        notice(dom, format!("MetDraw: {name} no está en la bóveda"));
         return;
     };
     match &*board {
         crate::excalidraw::Loaded::Failed(e) => {
-            notice(dom, format!("Excalidraw: no se pudo leer {name} ({e}); se muestra el texto"))
+            notice(dom, format!("MetDraw: no se pudo leer {name} ({e}); se muestra el texto"))
         }
         crate::excalidraw::Loaded::Board(b) if b.list.ops.is_empty() => {
-            notice(dom, format!("Excalidraw: {name} es un tablero vacío"))
+            notice(dom, format!("MetDraw: {name} es un tablero vacío"))
         }
         crate::excalidraw::Loaded::Board(b) => {
             crate::excalidraw::add(dom, holder, b.clone(), &mut info.exc);

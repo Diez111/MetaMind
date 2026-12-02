@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=MetaMind
+Name=MetMind
 Comment=Fast native Markdown knowledge base
 Exec=metamind %u
-Icon=metamind
+Icon=metmind
 Terminal=false
 Categories=Office;TextEditor;
 Keywords=notes;markdown;wiki;vault;

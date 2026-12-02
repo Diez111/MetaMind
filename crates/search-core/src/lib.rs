@@ -1,4 +1,4 @@
-//! Search for MetaMind: the vault query language, a parallel full-text scan and fuzzy matching.
+//! Search for MetMind: the vault query language, a parallel full-text scan and fuzzy matching.
 
 pub mod engine;
 pub mod fuzzy;

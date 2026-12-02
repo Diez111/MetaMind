@@ -197,7 +197,7 @@ pressure, the copilot has tools, and the layout stopped overflowing.
 
 ### Marca y proyecto
 
-- **Un solo nombre: MetaMind.** The UI said MetMind, the README said MetaMind and the `.desktop`
+- **Un solo nombre: MetMind.** The UI said MetMind, the README said MetMind and the `.desktop`
   announced a `rustsidian` scheme. Twenty-four files fixed, the updater points at the fork, and the
   README opens with the fork's lineage.
 - **`scripts/dev.sh`.** One lane for every build: the target on disk (this workspace does not fit

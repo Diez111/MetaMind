@@ -1,4 +1,4 @@
-//! Note graphs for MetaMind.
+//! Note graphs for MetMind.
 
 pub mod layout;
 pub mod model;

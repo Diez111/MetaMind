@@ -93,7 +93,7 @@ impl Server {
         let params = json!({
             "protocolVersion": "2024-11-05",
             "capabilities": { "tools": {} },
-            "clientInfo": { "name": "MetaMind", "version": env!("CARGO_PKG_VERSION") },
+            "clientInfo": { "name": "MetMind", "version": env!("CARGO_PKG_VERSION") },
         });
         let answer = self.request("initialize", params)?;
         // The notification is part of the protocol: a server waits for it before serving.

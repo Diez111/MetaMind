@@ -1,4 +1,4 @@
-# Seguridad en MetaMind
+# Seguridad en MetMind
 
 Auditoría de `lane/mm-sec`. Cada arreglo tiene test; los comandos del final reproducen el veredicto.
 

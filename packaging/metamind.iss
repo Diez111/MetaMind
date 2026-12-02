@@ -14,11 +14,11 @@
 
 [Setup]
 AppId={{6F1D2C3A-8B4E-4C5F-9A7D-52B3E1F0C9A4}
-AppName=MetaMind
+AppName=MetMind
 AppVersion={#AppVersion}
-AppPublisher=MetaMind
-DefaultDirName={localappdata}\Programs\MetaMind
-DefaultGroupName=MetaMind
+AppPublisher=MetMind
+DefaultDirName={localappdata}\Programs\MetMind
+DefaultGroupName=MetMind
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -41,23 +41,23 @@ Source: "{#SourceDir}\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\MetaMind"; Filename: "{app}\metamind.exe"
-Name: "{userdesktop}\MetaMind"; Filename: "{app}\metamind.exe"; Tasks: desktopicon
+Name: "{userprograms}\MetMind"; Filename: "{app}\metamind.exe"
+Name: "{userdesktop}\MetMind"; Filename: "{app}\metamind.exe"; Tasks: desktopicon
 
 [Registry]
 ; metamind:// links.
-Root: HKCU; Subkey: "Software\Classes\metamind"; ValueType: string; ValueData: "URL:MetaMind link"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\metamind"; ValueType: string; ValueData: "URL:MetMind link"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\metamind"; ValueName: "URL Protocol"; ValueType: string; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\metamind\DefaultIcon"; ValueType: string; ValueData: """{app}\metamind.exe"",0"
 Root: HKCU; Subkey: "Software\Classes\metamind\shell\open\command"; ValueType: string; ValueData: """{app}\metamind.exe"" ""%1"""
 ; Markdown files: offered under "Open with", without taking over the user's default program.
-Root: HKCU; Subkey: "Software\Classes\MetaMind.md"; ValueType: string; ValueData: "Markdown note"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\MetaMind.md\DefaultIcon"; ValueType: string; ValueData: """{app}\metamind.exe"",0"
-Root: HKCU; Subkey: "Software\Classes\MetaMind.md\shell\open\command"; ValueType: string; ValueData: """{app}\metamind.exe"" ""%1"""
-Root: HKCU; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueName: "MetaMind.md"; ValueType: none; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueName: "MetaMind.md"; ValueType: none; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\MetMind.md"; ValueType: string; ValueData: "Markdown note"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\MetMind.md\DefaultIcon"; ValueType: string; ValueData: """{app}\metamind.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\MetMind.md\shell\open\command"; ValueType: string; ValueData: """{app}\metamind.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueName: "MetMind.md"; ValueType: none; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueName: "MetMind.md"; ValueType: none; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\Applications\metamind.exe\SupportedTypes"; ValueName: ".md"; ValueType: string; ValueData: ""; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Applications\metamind.exe\shell\open\command"; ValueType: string; ValueData: """{app}\metamind.exe"" ""%1"""
 
 [Run]
-Filename: "{app}\metamind.exe"; Description: "Start MetaMind"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\metamind.exe"; Description: "Start MetMind"; Flags: nowait postinstall skipifsilent

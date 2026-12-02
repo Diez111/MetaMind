@@ -1,6 +1,6 @@
 [package]
 name = "metamind"
-description = "MetaMind: a fast native Markdown knowledge base"
+description = "MetMind: a fast native Markdown knowledge base"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -18,7 +18,7 @@
 //!
 //! Excalidraw's `fontFamily` numbers map onto the faces this build has: 1 (the hand-drawn face,
 //! Excalidraw's "Virgil") and 2 (its normal sans) both paint in the app's text font — no
-//! hand-lettered face ships with MetaMind — and 3 (the code face) paints in the monospace font.
+//! hand-lettered face ships with MetMind — and 3 (the code face) paints in the monospace font.
 //! A number a newer Excalidraw writes paints in the text font. Sizes, line height and the file's
 //! own colours are used as they are stored.
 //!
@@ -136,7 +136,7 @@ pub fn skipped_note(list: &DisplayList) -> Option<String> {
     }
     let parts: Vec<String> = seen.iter().map(|(k, n)| format!("{n} × {k}")).collect();
     Some(format!(
-        "Excalidraw: {} elemento(s) sin dibujar ({}); los marcos y embeds no tienen imagen aquí",
+        "MetDraw: {} elemento(s) sin dibujar ({}); los marcos y embeds no tienen imagen aquí",
         list.skipped.len(),
         parts.join(", ")
     ))

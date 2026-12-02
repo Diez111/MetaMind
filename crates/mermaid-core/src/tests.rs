@@ -343,17 +343,17 @@ fn pie_rejects_a_value_that_is_not_a_number() {
 fn mindmap_nests_its_branches_to_the_right() {
     let d = draw(
         "mindmap\n\
-           root((MetaMind))\n\
+           root((MetMind))\n\
              Notas\n\
                Markdown\n\
                Enlaces\n\
              Diagramas\n\
                flow\n",
     );
-    for t in ["MetaMind", "Notas", "Markdown", "Enlaces", "Diagramas", "flow"] {
+    for t in ["MetMind", "Notas", "Markdown", "Enlaces", "Diagramas", "flow"] {
         assert!(texts(&d).contains(&t), "{t}");
     }
-    let root = text_pos(&d, "MetaMind");
+    let root = text_pos(&d, "MetMind");
     let branch = text_pos(&d, "Notas");
     let leaf = text_pos(&d, "Markdown");
     assert!(root.0 < branch.0 && branch.0 < leaf.0);

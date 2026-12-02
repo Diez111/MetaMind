@@ -1,4 +1,4 @@
-# Plan — Calendario al nivel de Amie dentro de MetaMind
+# Plan — Calendario al nivel de Amie dentro de MetMind
 
 ## Lo que ya existe (medido, no estimado)
 

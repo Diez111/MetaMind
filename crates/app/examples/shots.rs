@@ -43,7 +43,7 @@ fn fixture(root: &Path) {
     };
     w(
         "Home.md",
-        "# MetaMind\n\nUna nota de trabajo con **negrita**, `código` y una lista:\n\n- primero\n- segundo\n\nUna fórmula: $P_n(x)=\\sum f^{(k)}(c)/k!\\,(x-c)^k$.\n",
+        "# MetMind\n\nUna nota de trabajo con **negrita**, `código` y una lista:\n\n- primero\n- segundo\n\nUna fórmula: $P_n(x)=\\sum f^{(k)}(c)/k!\\,(x-c)^k$.\n",
     );
     w("Tablero.md", BOARD);
     w("Pizarra.excalidraw", DRAWING);

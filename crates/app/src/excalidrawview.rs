@@ -301,7 +301,7 @@ impl ExcView {
     /// it: the scene goes back into its `%%` block on save, and the note around it does not move.
     pub fn open_md(path: &str, text: &str, stamp: Stamp) -> Result<ExcView, String> {
         let range = excalidraw_core::scene_in_markdown(text)
-            .ok_or_else(|| "La nota no tiene un tablero de Excalidraw.".to_string())?;
+            .ok_or_else(|| "La nota no tiene un tablero de MetDraw.".to_string())?;
         let mut view = ExcView::open(path, &text[range.clone()], stamp)?;
         view.wrapper = Some((text[..range.start].to_string(), text[range.end..].to_string()));
         Ok(view)
@@ -1443,7 +1443,7 @@ impl App {
                 v.dirty = false;
             }
             Err(WriteError::Conflict { .. }) => {
-                self.notice = Some(format!("{} se cambió fuera de MetaMind. No se guardó.", v.path))
+                self.notice = Some(format!("{} se cambió fuera de MetMind. No se guardó.", v.path))
             }
             Err(WriteError::Io(e)) => self.notice = Some(format!("No se pudo guardar: {e}")),
         }
@@ -1472,7 +1472,7 @@ impl App {
             // and the user is told now, not when Ctrl+S seems to do nothing.
             if text != v.to_json() {
                 self.notice =
-                    Some(format!("{} cambió fuera de MetaMind; tus cambios siguen en la pestaña", v.path));
+                    Some(format!("{} cambió fuera de MetMind; tus cambios siguen en la pestaña", v.path));
             }
             return;
         }

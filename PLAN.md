@@ -1,6 +1,6 @@
-# MetaMind build plan
+# MetMind build plan
 
-MetaMind is a native Markdown knowledge base written in Rust. This file is the
+MetMind is a native Markdown knowledge base written in Rust. This file is the
 build order and the status ledger. `DECISIONS.md` holds the tradeoffs and measurements.
 Status values are honest: **done** means implemented with passing tests, **partial** means usable
 with listed gaps, **stub** means the interface exists but not the behavior, **not started** means

@@ -62,7 +62,7 @@
 //!   methods of [`Scene`] are what a board editor needs — a scene can be built, hit-tested, moved
 //!   and written back without leaving this crate. Grouping, locking and frame containment are not
 //!   part of that: an editor selects one element at a time and paints in file order.
-//! - **Wiring**: MetaMind opens a `.excalidraw` file in its own tab (`crates/app/src/
+//! - **Wiring**: MetMind opens a `.excalidraw` file in its own tab (`crates/app/src/
 //!   excalidrawview.rs`) and draws `![[…]]` embeds read-only (`crates/app/src/excalidraw.rs`).
 
 mod canvas;

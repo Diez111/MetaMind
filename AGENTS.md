@@ -1,4 +1,4 @@
-# MetaMind (repo `RustSidian`)
+# MetMind (repo `RustSidian`)
 
 - **Un solo lane de build: `scripts/dev.sh`.** Todo `cargo` (test/check/clippy/build/run/bench)
   se corre como `scripts/dev.sh test --workspace`, etc. El script fija

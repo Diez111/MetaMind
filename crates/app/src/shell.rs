@@ -202,13 +202,13 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("canvas:edit-selected", "Canvas: Editar nodo de texto seleccionado", ""),
     ("canvas:reset-view", "Canvas: Ajustar lienzo al panel", ""),
     ("canvas:focus", "Canvas: Mostrar lienzo", ""),
-    ("exc:focus", "Excalidraw: Mostrar el tablero", ""),
-    ("exc:zoom-fit", "Excalidraw: Ajustar el tablero al panel", "Ctrl+0"),
-    ("exc:zoom-in", "Excalidraw: Acercar", ""),
-    ("exc:zoom-out", "Excalidraw: Alejar", ""),
-    ("exc:zoom-reset", "Excalidraw: Volver al 100 %", ""),
-    ("exc:fullscreen", "Excalidraw: Pantalla completa", "F11"),
-    ("exc:delete-selected", "Excalidraw: Eliminar el elemento seleccionado", ""),
+    ("exc:focus", "MetDraw: Mostrar el tablero", ""),
+    ("exc:zoom-fit", "MetDraw: Ajustar el tablero al panel", "Ctrl+0"),
+    ("exc:zoom-in", "MetDraw: Acercar", ""),
+    ("exc:zoom-out", "MetDraw: Alejar", ""),
+    ("exc:zoom-reset", "MetDraw: Volver al 100 %", ""),
+    ("exc:fullscreen", "MetDraw: Pantalla completa", "F11"),
+    ("exc:delete-selected", "MetDraw: Eliminar el elemento seleccionado", ""),
     ("graph:open", "Vista de gráfico: Abrir gráfico", "Ctrl+G"),
     ("graph:open-local", "Vista de gráfico: Abrir gráfico local", ""),
     ("graph:toggle-tags", "Vista de gráfico: Alternar etiquetas", ""),
@@ -1582,7 +1582,7 @@ impl App {
             }
             Err(WriteError::Conflict { .. }) => {
                 self.notice = Some(format!(
-                    "{} se cambió fuera de MetaMind. No se guardó; tu texto se conserva en esta pestaña.",
+                    "{} se cambió fuera de MetMind. No se guardó; tu texto se conserva en esta pestaña.",
                     tab.path
                 ));
                 false

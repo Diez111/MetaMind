@@ -147,7 +147,7 @@ fn main() {
         ("pie", "pie showData\n \"Notas\" : 42.96\n \"Diagramas\" : 30\n \"Búsqueda\" : 20\n \"Otros\" : 7.04\n"),
         (
             "mindmap",
-            "mindmap\n root((MetaMind))\n   Notas\n     Markdown\n     Enlaces\n     Tareas\n\
+            "mindmap\n root((MetMind))\n   Notas\n     Markdown\n     Enlaces\n     Tareas\n\
              \x20  Diagramas\n     Mermaid\n     Matemáticas\n   Búsqueda\n     Índice\n",
         ),
         (
