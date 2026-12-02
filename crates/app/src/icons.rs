@@ -583,6 +583,19 @@ fn shape(name: &str) -> Shape {
         // lucide `arrow-up`
         "arrow-up" => s.m(5.0, 12.0).l(12.0, 5.0).l(19.0, 12.0).m(12.0, 19.0).l(12.0, 5.0),
         // lucide `pencil`
+        // MetDraw: a board with a stroke on it and its stand.
+        "draw" => s
+            .m(4.0, 3.0)
+            .l(20.0, 3.0)
+            .l(20.0, 17.0)
+            .l(4.0, 17.0)
+            .z()
+            .m(4.0, 3.0)
+            .l(4.0, 21.0)
+            .m(8.0, 13.0)
+            .l(11.0, 8.0)
+            .l(14.0, 11.0)
+            .l(18.0, 6.0),
         "edit" => s
             .m(21.174, 6.812)
             .c(22.275, 5.711, 22.275, 3.926, 21.174, 2.826)
@@ -1138,7 +1151,7 @@ pub fn for_file(path: &str) -> &'static str {
     match vault_core::path::extension(path).to_ascii_lowercase().as_str() {
         "md" => "note",
         "canvas" => "canvas",
-        "excalidraw" => "edit",
+        "excalidraw" => "draw",
         "base" => "table",
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" => "image",
         _ => "file",

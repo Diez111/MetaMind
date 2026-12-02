@@ -111,7 +111,7 @@ struct Pop {
 /// (`packaging/metamind.desktop`). Wayland's `app_id` (and X11's `WM_CLASS`) is how COSMIC, GNOME
 /// and KDE tie a window to its entry, so its icon reaches the dock. Without it the dock shows a
 /// generic icon for the running app.
-pub const APP_ID: &str = "metamind";
+pub const APP_ID: &str = "metmind";
 
 /// Names a window after its desktop entry. winit stores the name in one attribute that both its
 /// Wayland and X11 backends read, so one call covers every Linux and BSD window.
