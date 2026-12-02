@@ -1304,6 +1304,12 @@ fn right_sidebar(app: &App, dom: &mut Dom, parent: NodeId, info: &mut ViewInfo) 
 
 /// La agenda del panel derecho: los próximos días con sus eventos, sin depender de la nota.
 fn agenda_sidebar(app: &App, dom: &mut Dom, parent: NodeId) {
+    let head = dom.add(parent, El::div().class("agenda-head"));
+    dom.add(head, El::div().class("agenda-head-title").text("Próximos días"));
+    dom.add(
+        head,
+        El::div().class("agenda-head-open").text("Ver calendario").action("calendar:open"),
+    );
     let today = crate::calendar::Calendar::today();
     let mut any = false;
     for i in 0..14 {
