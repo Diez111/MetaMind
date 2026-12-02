@@ -67,12 +67,20 @@ fn the_small_targets_are_at_least_24_px() {
     let name = note(d.path());
     let mut app = App::open(d.path()).unwrap();
     app.open_note(&name);
+    // The checkbox lives in Ajustes: the frame that has to carry a 24 px target is the panel's.
+    app.run("app:open-settings");
     let mut fonts = Fonts::new();
     let f = frame(&mut app, &mut fonts);
 
     for class in ["clickable-icon", "workspace-tab-header-inner-close-button", "checkbox-container"] {
-        let found: Vec<&metamind_ui::dom::Node> =
-            f.dom.nodes.iter().filter(|n| n.el.classes.iter().any(|c| c == class)).collect();
+        // A control that is not laid out (display: none, a tab that is not the active one) is
+        // not something a pointer can miss: only the ones with a box are targets.
+        let found: Vec<&metamind_ui::dom::Node> = f
+            .dom
+            .nodes
+            .iter()
+            .filter(|n| n.el.classes.iter().any(|c| c == class) && (n.rect.w > 0.0 || n.rect.h > 0.0))
+            .collect();
         assert!(!found.is_empty(), "no node wears .{class}");
         for n in found {
             assert!(

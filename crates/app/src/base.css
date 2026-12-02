@@ -34,6 +34,7 @@ body {
   --background-secondary: #262626;
   --background-secondary-alt: #363636;
   --background-modifier-border: #363636;
+  --background-modifier-border-hover: #4a4a4a;
   --background-modifier-hover: rgba(255, 255, 255, 0.075);
   --background-modifier-active-hover: rgba(138, 92, 245, 0.25);
   --text-normal: #dadada;
@@ -61,7 +62,7 @@ body {
   --rs-heading: #f2f2f2;
   /* The scrollbar thumb and the veil behind a modal: theme values, so every scroller in the
      window and every scrim agree and a snippet can tune them. */
-  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.36);
   --background-modifier-cover: rgba(0, 0, 0, 0.72);
 }
 .theme-light {
@@ -74,6 +75,7 @@ body {
   --background-secondary: #f6f6f6;
   --background-secondary-alt: #e3e3e3;
   --background-modifier-border: #e0e0e0;
+  --background-modifier-border-hover: #c8c8c8;
   --background-modifier-hover: rgba(0, 0, 0, 0.067);
   --background-modifier-active-hover: rgba(138, 92, 245, 0.15);
   --text-normal: #222222;
@@ -95,7 +97,7 @@ body {
   --rs-toast: #eef0f3;
   --rs-warning: #a8781c;
   --rs-heading: #111111;
-  --scrollbar-thumb: rgba(0, 0, 0, 0.22);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.45);
   --background-modifier-cover: rgba(255, 255, 255, 0.6);
 }
 .titlebar, .workspace { display: flex }
@@ -110,7 +112,7 @@ body {
 .search-result-file-match.is-wrapped { white-space: normal }
 .sidebar-tab-header { display: flex; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--background-modifier-border) }
 .svg-icon { width: 16px; height: 16px; flex-shrink: 0 }
-.clickable-icon { width: 24px; height: 22px; border-radius: var(--radius-s); color: var(--text-muted); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+.clickable-icon { width: 24px; height: 24px; border-radius: var(--radius-s); color: var(--text-muted); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
 .clickable-icon:hover, .clickable-icon.is-active { background-color: var(--background-modifier-hover); color: var(--text-normal) }
 .side-dock-ribbon-action:hover, .side-dock-ribbon-action.is-active { background-color: var(--background-modifier-hover); color: var(--text-normal) }
 .workspace-split.mod-left-split, .workspace-split.mod-right-split { width: 250px; background-color: var(--background-secondary); display: flex; flex-direction: column; overflow: hidden }
@@ -167,7 +169,7 @@ body {
 /* The close button of a tab that is not the one you are reading is 18 px the title cannot use:
    with six tabs on a phone the titles were the first thing to disappear. It comes back on the
    active tab and on hover, which is where a pointer goes to close one. */
-.workspace-tab-header-inner-close-button { width: 18px; height: 18px; border-radius: var(--radius-s); color: var(--text-faint); display: none; align-items: center; justify-content: center; flex-shrink: 0 }
+.workspace-tab-header-inner-close-button { width: 24px; height: 24px; border-radius: var(--radius-s); color: var(--text-faint); display: none; align-items: center; justify-content: center; flex-shrink: 0 }
 .workspace-tab-header.is-active .workspace-tab-header-inner-close-button,
 .workspace-tab-header:hover .workspace-tab-header-inner-close-button { display: flex }
 .workspace-tab-header-inner-close-button .svg-icon { width: 12px; height: 12px }
@@ -555,12 +557,13 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
    controls inside it have one width, with the small extras (the colour chip, the font sample)
    laid over the box instead of pushing it around. */
 .setting-item-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; width: 216px; position: relative }
-.checkbox-container { width: 40px; height: 22px; border-radius: 11px; background-color: var(--background-modifier-border); position: relative; cursor: pointer }
+.checkbox-container { width: 42px; height: 24px; border-radius: 12px; background-color: var(--background-modifier-border); position: relative; cursor: pointer }
 .checkbox-container:hover { background-color: var(--background-modifier-border-hover, var(--text-faint)) }
 .checkbox-container.is-enabled { background-color: var(--interactive-accent) }
 .checkbox-container.is-enabled:hover { background-color: var(--interactive-accent-hover, var(--interactive-accent)) }
-.checkbox-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background-color: #ffffff }
+.checkbox-thumb { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px; background-color: #ffffff }
 .checkbox-container.is-enabled .checkbox-thumb { left: 21px }
+.checkbox-container:active .checkbox-thumb { width: 22px }
 .dropdown, .setting-input, .setting-hotkey, .setting-button { padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background-color: var(--background-secondary-alt); color: var(--text-normal); font-size: 13px; white-space: nowrap; cursor: pointer }
 /* A value longer than the box -- a base URL, a model name, a prompt -- ends in an ellipsis instead
    of running under the column beside it. The whole value comes back when the field is edited. */
