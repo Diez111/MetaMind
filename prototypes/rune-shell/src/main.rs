@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use rune::tok::{self, type_, Theme};
-use rune::{col, row, text, AppSpec, Cx, El, ScrollSpec, TextStyle};
+use rune::{col, row, text, text_input, AppSpec, Cx, El, ScrollSpec, TextEdit, TextStyle};
 use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
@@ -25,6 +25,9 @@ struct State {
     blocks: Vec<Block>,
     words: usize,
     side: bool,
+    editing: bool,
+    edit: TextEdit,
+    path: Option<PathBuf>,
 }
 
 fn vault() -> PathBuf {
@@ -204,6 +207,8 @@ impl State {
         let Some((name, path)) = self.files.get(idx).cloned() else { return };
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         self.words = text.split_whitespace().count();
+        self.edit = TextEdit::new(&text);
+        self.path = Some(path.clone());
         self.title = name.trim_end_matches(".md").to_string();
         self.blocks = parse(&text);
         if let Some(pos) = self.tabs.iter().position(|i| *i == idx) {
@@ -275,6 +280,12 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .color(t.text_secondary)
             .on_press(|s: &mut State| s.side = !s.side),
     );
+    tabs = tabs.child(
+        text(if s.editing { "👁" } else { "✎" })
+            .font(TextStyle::new(14.0, 500.0))
+            .color(t.text_secondary)
+            .on_press(|s: &mut State| s.editing = !s.editing),
+    );
     for (i, idx) in s.tabs.iter().enumerate() {
         let name = s.files[*idx].0.trim_end_matches(".md").to_string();
         let color = if i == s.active { t.text } else { t.text_secondary };
@@ -296,12 +307,30 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         body = body.child(scroller);
     }
     let mut page = col().w(780.0).h(662.0).padding(40.0);
-    let mut doc = col().w(740.0).gap(10.0);
-    doc = doc.child(text(s.title.clone()).font(heading(30.0)).color(t.text));
-    for b in &s.blocks {
-        doc = doc.child(block_widget(b, &t));
+    if s.editing {
+        // Modo fuente: el texto crudo con caret, y cada cambio se escribe en disco.
+        let field = text_input(&s.edit, TextStyle::new(14.0, 400.0))
+            .on_edit(|s: &mut State| &mut s.edit)
+            .on_input_change(|s: &mut State, _tx| {
+                s.words = s.edit.text.split_whitespace().count();
+                if let Some(p) = &s.path {
+                    let _ = std::fs::write(p, &s.edit.text);
+                }
+            })
+            .w(740.0)
+            .h(580.0)
+            .padding(12.0)
+            .fill(t.card)
+            .color(t.text);
+        page = page.child(field);
+    } else {
+        let mut doc = col().w(740.0).gap(10.0);
+        doc = doc.child(text(s.title.clone()).font(heading(30.0)).color(t.text));
+        for b in &s.blocks {
+            doc = doc.child(block_widget(b, &t));
+        }
+        page = page.child(doc);
     }
-    page = page.child(doc);
     let page = page.scroll(ScrollSpec { stick_bottom: false });
     body = body.child(page);
 
@@ -325,7 +354,7 @@ fn initial() -> State {
 
 fn main() {
     rune::run(AppSpec::<State> {
-        scenes: &[],
+        scenes: &[("edit", |s: &mut State| s.editing = true)],
         ..AppSpec::new("MetMind", (1100.0, 720.0), initial, view)
     });
 }
