@@ -773,15 +773,18 @@ fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>, fm: &mut Fm
             }
         }
     }
+    // The palette is tuned for the dark theme; on a light background the same hues wash out,
+    // so each row is pulled toward ink until it reads on white.
+    let light = color.r < 128;
     for row in &s.rows {
         let Ok(e) = metmind_plot::Expr::parse(&row.src) else { continue };
+        let mut ink = Color::rgb(row.color[0], row.color[1], row.color[2]);
+        if light {
+            ink = ink.lerp(Color::rgb(20, 22, 34), 0.35);
+        }
         for path in metmind_plot::explicit_path(&e, window, area, metmind_plot::Probe::default()) {
             let segs = path.windows(2).map(|w| [w[0][0], w[0][1], w[1][0], w[1][1]]).collect();
-            cmds.push(Cmd::Lines {
-                segs,
-                width: 1.6,
-                color: Color::rgb(row.color[0], row.color[1], row.color[2]),
-            });
+            cmds.push(Cmd::Lines { segs, width: 1.6, color: ink });
         }
     }
 }
