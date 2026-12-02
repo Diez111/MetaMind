@@ -210,6 +210,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("exc:fullscreen", "MetDraw: Pantalla completa", "F11"),
     ("exc:delete-selected", "MetDraw: Eliminar el elemento seleccionado", ""),
     ("graph:open", "Vista de gráfico: Abrir gráfico", "Ctrl+G"),
+    ("graph:new", "Gráfico: Graficar una expresión", ""),
     ("graph:open-local", "Vista de gráfico: Abrir gráfico local", ""),
     ("graph:toggle-tags", "Vista de gráfico: Alternar etiquetas", ""),
     ("graph:toggle-attachments", "Vista de gráfico: Alternar adjuntos", ""),
@@ -284,6 +285,8 @@ pub enum Focus {
 pub enum PromptKind {
     Commands,
     Switcher,
+    /// Una expresión para el graficador.
+    Graph,
     /// A new name for the file or folder in `Prompt::target`.
     Rename,
     /// The name of a new folder inside `Prompt::target`.
@@ -1824,6 +1827,18 @@ impl App {
                 let target = self.prompt.as_ref().map(|p| p.target.clone()).unwrap_or_default();
                 self.base_cell_items(&target, &query)
             }
+            PromptKind::Graph => {
+                let q = query.trim();
+                if q.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![PromptItem {
+                        label: format!("Graficar {q}"),
+                        aux: "Enter".into(),
+                        action: format!("plot:edit:{q}"),
+                    }]
+                }
+            }
             PromptKind::Rename | PromptKind::NewFolder => {
                 let target = self.prompt.as_ref().map(|p| p.target.clone()).unwrap_or_default();
                 let name = query.trim();
@@ -1979,6 +1994,15 @@ impl App {
 
     /// Run a command by id. Some take an argument after a colon (`open:path`).
     pub fn run(&mut self, command: &str) {
+        if let Some(rest) = command.strip_prefix("plot:edit:") {
+            self.plot_zoom = Some(rest.to_string());
+            self.prompt = None;
+            return;
+        }
+        if command == "graph:new" {
+            self.open_prompt(PromptKind::Graph);
+            return;
+        }
         let now = fsio::now_ms();
         // A command fired while the ⋮ menu is open belongs to the menu: the list goes first, so
         // what the command opens is not painted under it. The menu's own commands are the ones
@@ -2747,7 +2771,16 @@ impl App {
                         self.refresh_prompt();
                     }
                     "Enter" => {
-                        if let Some(action) = p.items.get(p.selected).map(|i| i.action.clone()) {
+                        let action = p.items.get(p.selected).map(|i| i.action.clone());
+                        // A prompt that only takes a value (the grapher) has no row to select:
+                        // Enter takes what was typed.
+                        let typed = if action.is_none() && matches!(p.kind, PromptKind::Graph) {
+                            let q = p.query.trim();
+                            (!q.is_empty()).then(|| format!("plot:edit:{q}"))
+                        } else {
+                            None
+                        };
+                        if let Some(action) = action.or(typed) {
                             self.close_prompt();
                             self.run(&action);
                         }

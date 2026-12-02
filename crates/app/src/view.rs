@@ -3673,6 +3673,7 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
         let placeholder = match p.kind {
             PromptKind::Commands => "Escribe un comando…",
             PromptKind::Switcher => "Busca o crea una nota…",
+            PromptKind::Graph => "y = sin(x)",
             PromptKind::Rename => "Nombre nuevo…",
             PromptKind::NewFolder => "Nombre de la carpeta…",
             PromptKind::Template => "Busca una plantilla…",
@@ -3693,6 +3694,7 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
             icons::el(match p.kind {
                 PromptKind::Commands => "command",
                 PromptKind::Switcher => "search",
+                PromptKind::Graph => "graph",
                 PromptKind::Rename => "edit",
                 PromptKind::NewFolder => "folder-plus",
                 PromptKind::Template => "note",
