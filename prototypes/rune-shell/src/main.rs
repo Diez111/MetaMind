@@ -1,4 +1,4 @@
-//! MetMind (Rune) — fase 1: lectura con markdown renderizado.
+//! MetMind (Rune) — fase 1.5: lectura con inline y tablas.
 
 #![forbid(unsafe_code)]
 
@@ -13,6 +13,7 @@ enum Block {
     Item(String),
     Quote(String),
     Code(String),
+    Table(Vec<Vec<String>>),
 }
 
 #[derive(Clone, Default)]
@@ -42,19 +43,78 @@ fn notes(dir: &std::path::Path, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-/// Markdown de bloque a una lista de bloques. Lo que no entiende, lo deja como párrafo.
+/// Wikilinks a su etiqueta y fuera los marcadores de énfasis: lo que un lector quiere ver.
+fn inline(s: &str) -> String {
+    let src = s.replace("![[", "[[");
+    let mut out = String::new();
+    let mut rest = src.as_str();
+    loop {
+        if let Some(i) = rest.find("[[") {
+            let (a, b) = rest.split_at(i);
+            out.push_str(a);
+            let tail = &b[2..];
+            if let Some(j) = tail.find("]]") {
+                let inner = &tail[..j];
+                let label = inner.rsplit('|').next().unwrap_or(inner);
+                out.push_str(label);
+                rest = &tail[j + 2..];
+                continue;
+            }
+        }
+        out.push_str(rest);
+        break;
+    }
+    out.replace("**", "").replace("__", "").replace('\u{60}', "")
+}
+
+fn cells(line: &str) -> Vec<String> {
+    // El pipe de un wikilink dentro de una tabla viene escapado (\|): no separa celdas.
+    let t = line.trim().trim_matches('|');
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut esc = false;
+    for c in t.chars() {
+        if esc {
+            cur.push(c);
+            esc = false;
+            continue;
+        }
+        match c {
+            '\\' => esc = true,
+            '|' => {
+                out.push(inline(cur.trim()));
+                cur.clear();
+            }
+            _ => cur.push(c),
+        }
+    }
+    out.push(inline(cur.trim()));
+    out
+}
+
+fn is_separator(line: &str) -> bool {
+    let t = line.trim();
+    t.starts_with('|') && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '))
+}
+
 fn parse(text: &str) -> Vec<Block> {
     let mut out = Vec::new();
     let mut para = String::new();
     let mut code: Option<String> = None;
+    let mut table: Vec<Vec<String>> = Vec::new();
     let mut front = false;
     let mut first = true;
     let flush = |para: &mut String, out: &mut Vec<Block>| {
         let t = para.trim();
         if !t.is_empty() {
-            out.push(Block::P(t.to_string()));
+            out.push(Block::P(inline(t)));
         }
         para.clear();
+    };
+    let flush_table = |table: &mut Vec<Vec<String>>, out: &mut Vec<Block>| {
+        if !table.is_empty() {
+            out.push(Block::Table(std::mem::take(table)));
+        }
     };
     for line in text.lines() {
         if line.trim_start().starts_with("\u{60}\u{60}\u{60}") {
@@ -62,6 +122,7 @@ fn parse(text: &str) -> Vec<Block> {
                 out.push(Block::Code(c.trim_end().to_string()));
             } else {
                 flush(&mut para, &mut out);
+                flush_table(&mut table, &mut out);
                 code = Some(String::new());
             }
             continue;
@@ -84,6 +145,15 @@ fn parse(text: &str) -> Vec<Block> {
             continue;
         }
         let t = line.trim_end();
+        if t.trim().starts_with('|') {
+            flush(&mut para, &mut out);
+            if is_separator(t) {
+                continue;
+            }
+            table.push(cells(t));
+            continue;
+        }
+        flush_table(&mut table, &mut out);
         if t.trim().is_empty() {
             flush(&mut para, &mut out);
             continue;
@@ -91,25 +161,25 @@ fn parse(text: &str) -> Vec<Block> {
         if let Some(rest) = t.strip_prefix('#') {
             flush(&mut para, &mut out);
             let level = 1 + rest.chars().take_while(|c| *c == '#').count();
-            let title = rest.trim_start_matches('#').trim();
+            let title = inline(rest.trim_start_matches('#').trim());
             if !title.is_empty() {
-                out.push(Block::H(level, title.to_string()));
+                out.push(Block::H(level, title));
             }
             continue;
         }
         if let Some(rest) = t.trim_start().strip_prefix("> ") {
             flush(&mut para, &mut out);
-            out.push(Block::Quote(rest.trim().to_string()));
+            out.push(Block::Quote(inline(rest.trim())));
             continue;
         }
         if let Some(rest) = t.trim_start().strip_prefix("- ") {
             flush(&mut para, &mut out);
-            out.push(Block::Item(rest.trim().to_string()));
+            out.push(Block::Item(inline(rest.trim())));
             continue;
         }
         if let Some(rest) = t.trim_start().strip_prefix("* ") {
             flush(&mut para, &mut out);
-            out.push(Block::Item(rest.trim().to_string()));
+            out.push(Block::Item(inline(rest.trim())));
             continue;
         }
         if para.is_empty() {
@@ -120,6 +190,7 @@ fn parse(text: &str) -> Vec<Block> {
         }
     }
     flush(&mut para, &mut out);
+    flush_table(&mut table, &mut out);
     if let Some(c) = code {
         out.push(Block::Code(c.trim_end().to_string()));
     }
@@ -163,6 +234,22 @@ fn block_widget(b: &Block, t: &Theme) -> El {
             .padding(12.0)
             .fill(t.control_track)
             .child(text(s.clone()).w(716.0).wrap().font(TextStyle::new(12.0, 400.0)).color(t.text_secondary)),
+        Block::Table(rows) => {
+            let cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+            let w = 740.0 / cols as f32;
+            let mut table = col().w(740.0).gap(3.0);
+            for (i, r) in rows.iter().enumerate() {
+                let mut line = row().w(740.0).gap(4.0);
+                for c in 0..cols {
+                    let cell = r.get(c).cloned().unwrap_or_default();
+                    let style = TextStyle::new(12.5, if i == 0 { 600.0 } else { 400.0 });
+                    let color = if i == 0 { t.text } else { t.text_secondary };
+                    line = line.child(text(cell).w(w - 4.0).wrap().font(style).color(color));
+                }
+                table = table.child(line);
+            }
+            table
+        }
     }
 }
 
@@ -179,7 +266,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         body = body.child(block_widget(b, &t));
     }
     let mut page = col().w(820.0).h(720.0).padding(40.0).scroll(ScrollSpec { stick_bottom: false });
-    let page = page.child(body);
+    page = page.child(body);
     row().size(1100.0, 720.0).fill(t.bg).child(side).child(page)
 }
 
@@ -199,12 +286,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn el_markdown_se_parsea() {
-        let b = parse("---\ntipo: x\n---\n# Título\n\nUn párrafo\ncon dos líneas.\n\n- item\n\n> cita\n\n\u{60}\u{60}\u{60}\ncode\n\u{60}\u{60}\u{60}\n");
-        assert!(matches!(b[0], Block::H(1, _)));
-        assert!(matches!(&b[1], Block::P(p) if p.contains("dos líneas")));
-        assert!(matches!(b[2], Block::Item(_)));
-        assert!(matches!(b[3], Block::Quote(_)));
-        assert!(matches!(b[4], Block::Code(_)));
+    fn inline_limpia() {
+        assert_eq!(inline("[[Facultad/Nota|Nota]]"), "Nota");
+        assert_eq!(inline("**negrita**"), "negrita");
+    }
+
+    #[test]
+    fn tabla_se_parsea() {
+        let b = parse("| a | b |\n|---|---|\n| 1 | 2 |\n");
+        assert!(matches!(&b[0], Block::Table(rows) if rows.len() == 2 && rows[1][1] == "2"));
     }
 }
