@@ -1368,6 +1368,13 @@ fn ai_body(app: &App, dom: &mut Dom, parent: NodeId, info: &mut ViewInfo) {
     for m in &app.ai.messages {
         ai_message(dom, list, m, info);
     }
+    // La cadena de pensamiento del turno, plegada sobre la respuesta: el lector ve cómo el
+    // modelo llegó a lo que dijo, sin que el razonamiento tape la respuesta.
+    if !app.ai.reasoning.is_empty() {
+        let think = dom.add(list, El::div().class("ai-reasoning"));
+        dom.add(think, El::div().class("ai-reasoning-title").text("Razonamiento"));
+        dom.add(think, El::div().class("ai-reasoning-text").text(app.ai.reasoning.clone()));
+    }
     if app.ai.streaming {
         let typing = dom.add(list, El::div().class("ai-typing"));
         // The lit dot moves on, so the three dots read as waiting even without CSS animations.
@@ -2775,6 +2782,31 @@ fn youtube_card(app: &App, dom: &mut Dom, view: NodeId, link: &crate::youtube::L
         return;
     }
     let card = dom.add(view, El::div().class("media-card media-card-youtube"));
+    // El cuadro del video, siempre visible: la miniatura si ya está en caché, un marco oscuro
+    // mientras se baja. El play vive encima, como en cualquier reproductor.
+    let w = 480.0_f32.min(if app.editor_w > 1.0 { app.editor_w } else { 700.0 });
+    let h = (w * 9.0 / 16.0).max(120.0);
+    let thumb = crate::youtube_thumb::path(&link.id);
+    let img = std::fs::read(&thumb).ok().and_then(|b| metamind_ui::Image::decode(&b, 640));
+    if img.is_none() {
+        crate::youtube_thumb::request(&link.id);
+    }
+    let frame = dom.add(
+        card,
+        El::div()
+            .class("media-card-poster yt-poster")
+            .style(&format!("width: {w:.0}px; height: {h:.0}px")),
+    );
+    if let Some(img) = img {
+        dom.nodes[frame].el.image = Some(img);
+    }
+    let play_action = if app.youtube.available() {
+        format!("youtube:open:{}", link.url)
+    } else {
+        format!("open-url:{}", link.url)
+    };
+    let play = dom.add(frame, El::div().class("media-card-play").action(play_action));
+    dom.add(play, icons::el("play").class("media-card-play-icon"));
     let icon = dom.add(card, El::div().class("media-card-icon"));
     dom.add(icon, icons::el("play"));
     let body = dom.add(card, El::div().class("media-card-body"));

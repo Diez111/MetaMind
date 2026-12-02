@@ -54,6 +54,7 @@ pub mod view;
 pub mod welcome;
 pub mod workspaces;
 pub mod youtube;
+pub mod youtube_thumb;
 
 pub use shell::{App, Key};
 

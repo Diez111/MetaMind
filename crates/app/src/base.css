@@ -1324,3 +1324,13 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 /* El bloque plot es una tarjeta: separa el gráfico del texto sin competir con él. */
 .rich-block.plot-block { background-color: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden }
 .rich-block.plot-block:hover { border-color: var(--background-modifier-border-hover, var(--background-modifier-border)) }
+
+/* Cadena de pensamiento: un bloque tenue sobre la respuesta, con scroll propio. */
+.ai-reasoning { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 2px solid var(--background-modifier-border); color: var(--text-faint); font-size: var(--font-ui-smaller); max-height: 140px; overflow-y: auto }
+.ai-reasoning-title { font-weight: 600; color: var(--text-muted); letter-spacing: 0.02em }
+.ai-reasoning-text { white-space: pre-wrap; line-height: 1.45 }
+
+/* El cuadro de YouTube: 16:9, con la miniatura de fondo y el play encima. */
+.yt-poster { position: relative; background-color: #000000; border-radius: var(--radius-m); overflow: hidden }
+.yt-poster .media-card-play { position: absolute; left: 50%; top: 50%; width: 56px; height: 40px; margin-left: -28px; margin-top: -20px; background-color: rgba(0, 0, 0, 0.65); border-radius: 10px }
+.yt-poster .media-card-play-icon { width: 22px; height: 22px; color: #ffffff }

@@ -1359,6 +1359,9 @@ pub struct AiPanel {
     pub tool_rounds: usize,
     /// What the tools did this turn, for the panel: what ran, and how it ended.
     pub tool_log: Vec<(String, String, bool)>,
+    /// Lo que el modelo pensó antes de escribir, tal como lo manda el proveedor. Se muestra
+    /// plegado sobre la respuesta: es la cadena de pensamiento del chat.
+    pub reasoning: String,
 }
 
 impl AiPanel {
@@ -1386,6 +1389,7 @@ impl AiPanel {
         user_input: &str,
         extra: Vec<serde_json::Value>,
     ) {
+        self.reasoning.clear();
         let question = user_input.trim();
         if self.streaming || question.is_empty() {
             return;
@@ -1453,7 +1457,7 @@ impl AiPanel {
         loop {
             match rx.try_recv() {
                 Ok(Event::Delta(d)) => new.push_str(&d),
-                Ok(Event::Reasoning(_)) => {}
+                Ok(Event::Reasoning(r)) => self.reasoning.push_str(&r),
                 Ok(Event::Usage { .. }) => {}
                 Ok(Event::Tools(calls)) => {
                     self.tool_calls.extend(calls);
