@@ -87,7 +87,7 @@ impl App {
     /// Right click at window coordinates: open the menu for what is under the pointer.
     pub fn context_menu(&mut self, frame: &Frame, fonts: &mut Fonts, x: f32, y: f32) {
         self.menu = None;
-        if self.prompt.is_some() || self.settings.is_some() {
+        if self.prompt_open || self.settings.is_some() {
             return;
         }
         if !self.press_pane(frame, x, y) {

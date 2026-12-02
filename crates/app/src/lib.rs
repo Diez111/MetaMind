@@ -457,7 +457,7 @@ impl App {
             v.blur_filter();
         }
         self.ai.editing = false;
-        if self.prompt.is_some() {
+        if self.prompt_open {
             return self.run("prompt:dismiss");
         }
         if let (Some(rect), Some(g)) = (graph_rect(frame), &mut self.graph_view) {

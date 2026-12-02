@@ -585,6 +585,8 @@ pub struct App {
     /// The bar the pointer is dragging, if any.
     pub scroll_drag: Option<ScrollDrag>,
     pub prompt: Option<Prompt>,
+    /// La paleta está abierta. Al cerrarla queda el dato hasta que termina la animación de salida.
+    pub prompt_open: bool,
     pub search_query: String,
     pub search_results: Vec<SearchResult>,
     pub search_error: Option<String>,
@@ -1037,6 +1039,7 @@ impl App {
             focus: Focus::Editor,
             expanded: HashSet::new(),
             prompt: None,
+            prompt_open: false,
             search_query: String::new(),
             search_results: Vec::new(),
             search_error: None,
@@ -1900,6 +1903,7 @@ impl App {
     }
 
     pub(crate) fn open_prompt(&mut self, kind: PromptKind) {
+        self.prompt_open = true;
         // The palette takes the keyboard: a field that was being written keeps its text and stops
         // taking the keys, so what is typed next reaches the palette.
         self.ai.editing = false;
@@ -1927,8 +1931,21 @@ impl App {
     }
 
     fn close_prompt(&mut self) {
-        self.prompt = None;
-        self.focus = Focus::Editor;
+        // No se borra de golpe: la caja se va con el reloj de salida y el dato se limpia cuando
+        // la animación terminó.
+        if self.prompt.is_some() {
+            self.prompt_open = false;
+            self.anims.start("prompt-exit", crate::anim::EXIT_MS);
+        } else {
+            self.focus = Focus::Editor;
+        }
+    }
+
+    fn settle_prompt(&mut self) {
+        if !self.prompt_open && self.prompt.is_some() && self.anims.t("prompt-exit") >= 1.0 {
+            self.prompt = None;
+            self.focus = Focus::Editor;
+        }
     }
 
     // ---- search ----
@@ -2209,11 +2226,12 @@ impl App {
             return;
         }
         // Pasting into an open prompt types into its query rather than closing it.
-        if command == "editor:paste" && self.prompt.is_some() {
+        self.settle_prompt();
+        if command == "editor:paste" && self.prompt_open {
             self.run_file_action(command);
             return;
         }
-        if self.prompt.is_some() && command != "command-palette:open" && command != "switcher:open" {
+        if self.prompt_open && command != "command-palette:open" && command != "switcher:open" {
             self.close_prompt();
         }
         if command == "prompt:dismiss" {

@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 pub const FAST_MS: f32 = 140.0;
+/// Salida de un overlay: más corta que la entrada, que es como se siente un cierre.
+pub const EXIT_MS: f32 = 110.0;
 pub const SLOW_MS: f32 = 200.0;
 
 #[derive(Default)]

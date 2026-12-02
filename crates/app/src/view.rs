@@ -2080,7 +2080,7 @@ pub fn tab_indicator(app: &App, dom: &Dom, info: &ViewInfo) -> Option<metamind_u
     }
     // A window over the app covers the tab bar: its mark has no business on top of the panel.
     if app.settings.is_some()
-        || app.prompt.is_some()
+        || app.prompt_open
         || app.diagram_zoom.is_some()
         || app.video_fullscreen
         || app.more_open
@@ -3711,7 +3711,11 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
     crate::calendar::editor(app, dom);
     crate::kanbanview::new_board_dialog(app, dom);
     if let Some(p) = &app.prompt {
-        let t = app.anims.t("prompt");
+        // Entrada y salida comparten la misma curva: la caja sube cuatro píxeles y se va con la
+        // opacidad, así el cierre no es un corte.
+        let t_in = app.anims.t("prompt");
+        let t_out = app.anims.toward("prompt-exit", !app.prompt_open);
+        let t = t_in * (1.0 - t_out);
         let mut el = El::div().class("prompt");
         // 560 px of box is more than a narrow window has: there it keeps a margin off both
         // edges and takes the room between them.
@@ -3724,7 +3728,7 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
         };
         if t < 1.0 {
             // Down and in: the box arrives from four pixels above, fading while it lands.
-            el = el.style(&style(80.0 - 4.0 * (1.0 - t), 0.55 + 0.45 * t));
+            el = el.style(&style(80.0 - 4.0 * (1.0 - t), t));
         } else if narrow {
             el = el.style(&style(80.0, 1.0));
         }
