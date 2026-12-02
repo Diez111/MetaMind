@@ -1320,3 +1320,7 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 /* A table cell that holds a link answers a click like the link it shows. */
 .table-cell.is-link { color: var(--link-color); cursor: pointer }
 .table-cell.is-link:hover { background-color: var(--background-modifier-hover); text-decoration: underline }
+
+/* El bloque plot es una tarjeta: separa el gráfico del texto sin competir con él. */
+.rich-block.plot-block { background-color: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden }
+.rich-block.plot-block:hover { border-color: var(--background-modifier-border-hover, var(--background-modifier-border)) }
