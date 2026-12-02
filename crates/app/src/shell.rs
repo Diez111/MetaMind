@@ -143,6 +143,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("outgoing-links:open", "Enlaces salientes: Mostrar enlaces salientes", ""),
     ("outline:open", "Esquema: Mostrar esquema", ""),
     ("ai:open", "Copiloto de IA: Mostrar panel", "Ctrl+Shift+A"),
+    ("agenda:open", "Calendario: Agenda de los próximos días", ""),
     ("ai:close", "Copiloto de IA: Cerrar panel", ""),
     ("dashboard:open", "Tablero: Abrir o crear el tablero", ""),
     ("more:open", "Menú: Abrir el menú de la ventana", ""),
@@ -268,6 +269,8 @@ pub enum RightPanel {
     Outgoing,
     Outline,
     Ai,
+    /// Los próximos días con sus eventos, en el panel derecho.
+    Agenda,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -2450,7 +2453,7 @@ impl App {
                 self.backlinks_editing = self.backlinks_filter.is_some();
             }
             "backlinks:edit-filter" => self.backlinks_editing = self.backlinks_filter.is_some(),
-            "backlinks:open" | "outgoing-links:open" | "outline:open" | "ai:open" => {
+            "backlinks:open" | "outgoing-links:open" | "outline:open" | "ai:open" | "agenda:open" => {
                 if command == "ai:open" {
                     self.nav_go(3.0);
                 }
@@ -2459,10 +2462,22 @@ impl App {
                     "backlinks:open" => RightPanel::Backlinks,
                     "outgoing-links:open" => RightPanel::Outgoing,
                     "ai:open" => RightPanel::Ai,
+                    "agenda:open" => RightPanel::Agenda,
                     _ => RightPanel::Outline,
                 };
                 if command == "ai:open" {
                     self.ai.scroll_to_end = true;
+                }
+                if command == "agenda:open" {
+                    // La agenda muestra los próximos días de una: se escanea el vault entero
+                    // ahora en vez de esperar el goteo de un slice por frame.
+                    let revision = crate::dataview::revision(self);
+                    if revision != self.calendar.revision() {
+                        self.calendar.scan_vault(&self.store, revision);
+                    }
+                    for _ in 0..400 {
+                        self.calendar.tick(&self.store.root, &self.store);
+                    }
                 }
             }
             // The way out of the copilot sheet: the panel closes and the sidebar stops taking

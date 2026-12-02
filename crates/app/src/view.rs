@@ -1261,11 +1261,17 @@ fn right_sidebar(app: &App, dom: &mut Dom, parent: NodeId, info: &mut ViewInfo) 
         ("arrow-up-right", "outgoing-links:open", RightPanel::Outgoing),
         ("list", "outline:open", RightPanel::Outline),
         ("ai", "ai:open", RightPanel::Ai),
+        ("calendar", "agenda:open", RightPanel::Agenda),
     ] {
         if app.disabled_by(cmd).is_some() {
             continue;
         }
         icon_button(dom, head, icon, cmd, app.right_panel == panel);
+    }
+    // La agenda no depende de la nota abierta: muestra los próximos días del calendario.
+    if app.right_panel == RightPanel::Agenda {
+        agenda_sidebar(app, dom, parent);
+        return;
     }
     // The copilot is useful with no note open: it answers without the note as context.
     let tab = app.tab();
@@ -1294,6 +1300,38 @@ fn right_sidebar(app: &App, dom: &mut Dom, parent: NodeId, info: &mut ViewInfo) 
         return;
     }
     ai_panel(app, dom, parent, info);
+}
+
+/// La agenda del panel derecho: los próximos días con sus eventos, sin depender de la nota.
+fn agenda_sidebar(app: &App, dom: &mut Dom, parent: NodeId) {
+    let today = crate::calendar::Calendar::today();
+    let mut any = false;
+    for i in 0..14 {
+        let day = today.add_days(i);
+        let rows: Vec<&crate::calendar::Row> = app.calendar.rows_on(day).collect();
+        if rows.is_empty() {
+            continue;
+        }
+        any = true;
+        let (_, m, d) = day.ymd();
+        let month = crate::calendarview::MONTHS
+            .get(m.saturating_sub(1) as usize)
+            .copied()
+            .unwrap_or_default();
+        dom.add(parent, El::div().class("agenda-day-head").text(format!("{d} · {month}")));
+        for row in rows {
+            let item = dom.add(parent, El::div().class("agenda-row").class(row.source.css()));
+            let clock = match row.minute {
+                Some(m) => format!("{:02}:{:02}", m / 60, m % 60),
+                None => String::new(),
+            };
+            dom.add(item, El::div().class("agenda-time").text(clock));
+            dom.add(item, El::div().class("agenda-title").text(row.title.clone()));
+        }
+    }
+    if !any {
+        empty_pane(dom, parent, "calendar", "Sin eventos en los próximos 14 días.");
+    }
 }
 
 /// The AI copilot: the active provider, the quick actions, the conversation and the input.

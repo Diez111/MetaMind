@@ -112,7 +112,7 @@ impl CalendarView {
 }
 
 /// The month names of the header, January first.
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "enero",
     "febrero",
     "marzo",

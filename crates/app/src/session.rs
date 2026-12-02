@@ -78,6 +78,7 @@ impl App {
                 RightPanel::Outgoing => "outgoing",
                 RightPanel::Outline => "outline",
                 RightPanel::Ai => "ai",
+                RightPanel::Agenda => "agenda",
             },
         });
         // Folders the user opened are kept only when the setting says so; otherwise the tree

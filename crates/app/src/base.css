@@ -1343,3 +1343,14 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 .yt-info { display: flex; flex-direction: column; gap: 2px }
 .yt-title { font-size: 15px; font-weight: 600; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer }
 .yt-meta { font-size: var(--font-ui-smaller); color: var(--text-muted) }
+
+/* Agenda del panel derecho: un día tras otro, con el color de su calendario. */
+.agenda-day-head { margin: 10px 0 2px; padding: 0 12px; font-size: var(--font-ui-smaller); font-weight: 600; color: var(--text-muted); letter-spacing: 0.04em; text-transform: uppercase }
+.agenda-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 12px; border-left: 2px solid transparent }
+.agenda-row:hover { background-color: var(--background-modifier-hover) }
+.agenda-row.calendar-source-google { border-left-color: var(--calendar-google) }
+.agenda-row.calendar-source-vault { border-left-color: var(--calendar-vault) }
+.agenda-row.calendar-source-owned { border-left-color: var(--calendar-owned) }
+.agenda-row.calendar-source-tasks { border-left-color: var(--calendar-tasks) }
+.agenda-time { width: 40px; flex-shrink: 0; color: var(--text-faint); font-size: var(--font-ui-smaller) }
+.agenda-title { flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-normal); font-size: var(--font-ui-small) }
