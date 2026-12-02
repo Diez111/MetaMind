@@ -30,7 +30,8 @@ fn main() {
     println!("clave       {}", if profile.api_key.trim().is_empty() { "sin cargar" } else { "cargada" });
     // The header names, never their values: the key is a secret and the session id is only
     // meaningful to the provider.
-    let names: Vec<&str> = profile.headers().iter().map(|(n, _)| n.as_str()).collect();
+    let headers = profile.headers();
+    let names: Vec<&str> = headers.iter().map(|(n, _)| n.as_str()).collect();
     println!("encabezados {}", names.join(", "));
     if let Some(missing) = profile.missing_requirement() {
         println!("\nNO SE PUEDE PROBAR: {missing}");

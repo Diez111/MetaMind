@@ -164,7 +164,12 @@ body {
 .workspace-tab-header-inner-icon { width: 14px; height: 14px; color: var(--text-faint) }
 .workspace-tab-header.is-active .workspace-tab-header-inner-icon { color: var(--text-accent) }
 .workspace-tab-header-status { width: 10px; height: 10px; color: var(--text-accent) }
-.workspace-tab-header-inner-close-button { width: 18px; height: 18px; border-radius: var(--radius-s); color: var(--text-faint); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
+/* The close button of a tab that is not the one you are reading is 18 px the title cannot use:
+   with six tabs on a phone the titles were the first thing to disappear. It comes back on the
+   active tab and on hover, which is where a pointer goes to close one. */
+.workspace-tab-header-inner-close-button { width: 18px; height: 18px; border-radius: var(--radius-s); color: var(--text-faint); display: none; align-items: center; justify-content: center; flex-shrink: 0 }
+.workspace-tab-header.is-active .workspace-tab-header-inner-close-button,
+.workspace-tab-header:hover .workspace-tab-header-inner-close-button { display: flex }
 .workspace-tab-header-inner-close-button .svg-icon { width: 12px; height: 12px }
 .workspace-tab-header-inner-close-button:hover { background-color: var(--background-modifier-hover); color: var(--text-normal) }
 .workspace-tab-header-new-tab { width: 26px; height: 24px; border-radius: 6px; color: var(--text-muted); display: flex; align-items: center; justify-content: center; flex-shrink: 0 }
