@@ -1,4 +1,4 @@
-//! MetMind (Rune) — fase 1.5: lectura con inline y tablas.
+//! MetMind (Rune) — fase 2: tabs, sidebar plegable y barra de estado.
 
 #![forbid(unsafe_code)]
 
@@ -18,9 +18,13 @@ enum Block {
 
 #[derive(Clone, Default)]
 struct State {
-    files: Vec<String>,
+    files: Vec<(String, PathBuf)>,
+    tabs: Vec<usize>,
+    active: usize,
     title: String,
     blocks: Vec<Block>,
+    words: usize,
+    side: bool,
 }
 
 fn vault() -> PathBuf {
@@ -43,7 +47,6 @@ fn notes(dir: &std::path::Path, out: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-/// Wikilinks a su etiqueta y fuera los marcadores de énfasis: lo que un lector quiere ver.
 fn inline(s: &str) -> String {
     let src = s.replace("![[", "[[");
     let mut out = String::new();
@@ -68,7 +71,6 @@ fn inline(s: &str) -> String {
 }
 
 fn cells(line: &str) -> Vec<String> {
-    // El pipe de un wikilink dentro de una tabla viene escapado (\|): no separa celdas.
     let t = line.trim().trim_matches('|');
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -197,21 +199,31 @@ fn parse(text: &str) -> Vec<Block> {
     out
 }
 
+impl State {
+    fn open(&mut self, idx: usize) {
+        let Some((name, path)) = self.files.get(idx).cloned() else { return };
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        self.words = text.split_whitespace().count();
+        self.title = name.trim_end_matches(".md").to_string();
+        self.blocks = parse(&text);
+        if let Some(pos) = self.tabs.iter().position(|i| *i == idx) {
+            self.active = pos;
+        } else {
+            self.tabs.push(idx);
+            self.active = self.tabs.len() - 1;
+        }
+    }
+}
+
 fn load() -> State {
-    let mut found = Vec::new();
-    notes(&vault(), &mut found);
-    found.sort_by(|a, b| a.0.cmp(&b.0));
-    let files: Vec<String> = found.iter().take(40).map(|(n, _)| n.clone()).collect();
-    let (title, blocks) = found
-        .iter()
-        .find(|(n, _)| n == "00-Inicio.md")
-        .or_else(|| found.first())
-        .map(|(n, p)| {
-            let text = std::fs::read_to_string(p).unwrap_or_default();
-            (n.trim_end_matches(".md").to_string(), parse(&text))
-        })
-        .unwrap_or_else(|| ("MetMind".to_string(), Vec::new()));
-    State { files, title, blocks }
+    let mut files = Vec::new();
+    notes(&vault(), &mut files);
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files.truncate(60);
+    let mut st = State { files, side: true, ..State::default() };
+    let start = st.files.iter().position(|(n, _)| n == "00-Inicio.md").unwrap_or(0);
+    st.open(start);
+    st
 }
 
 fn heading(size: f32) -> TextStyle {
@@ -255,19 +267,56 @@ fn block_widget(b: &Block, t: &Theme) -> El {
 
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let t = tok::theme(true);
-    let mut side = col().size(260.0, 720.0).padding(14.0).gap(3.0).fill(t.card);
-    side = side.child(text("metmind").font(type_::SECTION).color(t.text_secondary));
-    for (i, f) in s.files.iter().enumerate() {
-        side = side.child(text(f.clone()).color(if i == 0 { t.text } else { t.text_secondary }));
+    // Barra de pestañas: el botón de archivos, una pestaña por nota abierta y nada más.
+    let mut tabs = row().w_full().h(34.0).gap(2.0).padding(8.0).fill(t.card);
+    tabs = tabs.child(
+        text("☰")
+            .font(TextStyle::new(14.0, 500.0))
+            .color(t.text_secondary)
+            .on_press(|s: &mut State| s.side = !s.side),
+    );
+    for (i, idx) in s.tabs.iter().enumerate() {
+        let name = s.files[*idx].0.trim_end_matches(".md").to_string();
+        let color = if i == s.active { t.text } else { t.text_secondary };
+        tabs = tabs.child(text(name).color(color).on_press(move |s: &mut State| s.active = i));
     }
-    let mut body = col().w(780.0).gap(10.0);
-    body = body.child(text(s.title.clone()).font(heading(30.0)).color(t.text));
+
+    let mut body = row().w_full().h(662.0).fill(t.bg);
+    if s.side {
+        let mut side = col().size(260.0, 662.0).padding(14.0).gap(3.0).fill(t.card);
+        side = side.child(text("metmind").font(type_::SECTION).color(t.text_secondary));
+        for (i, (name, _)) in s.files.iter().enumerate() {
+            let color = if s.tabs.get(s.active).copied() == Some(i) { t.text } else { t.text_secondary };
+            side = side.child(
+                text(name.clone()).color(color).on_press(move |s: &mut State| s.open(i)),
+            );
+        }
+        let mut scroller = col().size(260.0, 662.0).scroll(ScrollSpec { stick_bottom: false });
+        scroller = scroller.child(side);
+        body = body.child(scroller);
+    }
+    let mut page = col().w(780.0).h(662.0).padding(40.0);
+    let mut doc = col().w(740.0).gap(10.0);
+    doc = doc.child(text(s.title.clone()).font(heading(30.0)).color(t.text));
     for b in &s.blocks {
-        body = body.child(block_widget(b, &t));
+        doc = doc.child(block_widget(b, &t));
     }
-    let mut page = col().w(820.0).h(720.0).padding(40.0).scroll(ScrollSpec { stick_bottom: false });
-    page = page.child(body);
-    row().size(1100.0, 720.0).fill(t.bg).child(side).child(page)
+    page = page.child(doc);
+    let page = page.scroll(ScrollSpec { stick_bottom: false });
+    body = body.child(page);
+
+    let tabs_txt = if s.tabs.len() == 1 {
+        "1 pestaña".to_string()
+    } else {
+        format!("{} pestañas", s.tabs.len())
+    };
+    let status = row().w_full().h(24.0).padding(10.0).gap(12.0).fill(t.card).child(
+        text(format!("{} palabras · {} notas · {tabs_txt}", s.words, s.files.len()))
+            .font(TextStyle::new(11.0, 400.0))
+            .color(t.text_secondary),
+    );
+
+    col().size(1100.0, 720.0).child(tabs).child(body).child(status)
 }
 
 fn initial() -> State {
@@ -295,5 +344,15 @@ mod tests {
     fn tabla_se_parsea() {
         let b = parse("| a | b |\n|---|---|\n| 1 | 2 |\n");
         assert!(matches!(&b[0], Block::Table(rows) if rows.len() == 2 && rows[1][1] == "2"));
+    }
+
+    #[test]
+    fn abrir_nota_la_pone_en_una_pestana() {
+        let mut s = State { files: vec![("N.md".into(), PathBuf::from("/tmp/N.md"))], ..State::default() };
+        std::fs::write("/tmp/N.md", "# Hola\n\ntexto\n").unwrap();
+        s.open(0);
+        assert_eq!(s.tabs.len(), 1);
+        assert_eq!(s.title, "N");
+        assert!(s.words > 0);
     }
 }
