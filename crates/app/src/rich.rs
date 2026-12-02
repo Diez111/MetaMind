@@ -686,7 +686,7 @@ pub fn paint(dom: &mut Dom, items: &[Item], inline: &[InlineItem], fonts: &mut F
         match &it.kind {
             Kind::Mermaid(_) => {}
             Kind::Plot(src) => {
-                paint_plot(src, r, color, &mut cmds);
+                paint_plot(src, r, color, &mut cmds, &mut fm, &base);
             }
             Kind::Math { src, display } => {
                 let avail = r.w.max(1.0);
@@ -718,7 +718,7 @@ pub fn paint(dom: &mut Dom, items: &[Item], inline: &[InlineItem], fonts: &mut F
 }
 
 /// Pinta un bloque plot: los ejes que pasan por cero y una polilínea por fila.
-fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>) {
+fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>, fm: &mut Fm, base: &TextStyle) {
     let s = metmind_plot::parse_source(src);
     let pad = 10.0;
     let area = [
@@ -754,6 +754,10 @@ fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>) {
                 width: 1.0,
                 color: mark,
             });
+            if t.value != 0.0 {
+                let l = math_core::render(&t.label, 10.0, false, fm);
+                emit(&l, t.px - l.width / 2.0, zero_y + 4.0, 1.0, base, mark, cmds);
+            }
         }
     }
     if zero_x >= area[0] && zero_x <= area[0] + area[2] {
@@ -763,6 +767,10 @@ fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>) {
                 width: 1.0,
                 color: mark,
             });
+            if t.value != 0.0 {
+                let l = math_core::render(&t.label, 10.0, false, fm);
+                emit(&l, zero_x - 6.0 - l.width, t.px - l.height() / 2.0, 1.0, base, mark, cmds);
+            }
         }
     }
     for row in &s.rows {
