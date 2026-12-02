@@ -29,20 +29,22 @@ body {
   flex-direction: column;
 }
 .theme-dark {
-  --background-primary: #1e1e1e;
-  --background-primary-alt: #242424;
-  --background-secondary: #262626;
-  --background-secondary-alt: #363636;
-  --background-modifier-border: #363636;
-  --background-modifier-border-hover: #4a4a4a;
-  --background-modifier-hover: rgba(255, 255, 255, 0.075);
-  --background-modifier-active-hover: rgba(138, 92, 245, 0.25);
-  --text-normal: #dadada;
-  --text-muted: #b3b3b3;
-  --text-faint: #666666;
+  /* Lenguaje visual de Rune: fondo profundo, capas apenas separadas por un borde fino y texto
+     de alto contraste. Menos gris medio, mas profundidad. */
+  --background-primary: #0f0f11;
+  --background-primary-alt: #151517;
+  --background-secondary: #17171a;
+  --background-secondary-alt: #212126;
+  --background-modifier-border: #2a2a30;
+  --background-modifier-border-hover: #3d3d46;
+  --background-modifier-hover: rgba(255, 255, 255, 0.06);
+  --background-modifier-active-hover: rgba(138, 92, 245, 0.22);
+  --text-normal: #e8e8ea;
+  --text-muted: #a0a0a8;
+  --text-faint: #6a6a72;
   --text-highlight-bg: rgba(255, 208, 0, 0.4);
   --text-selection: rgba(138, 92, 245, 0.35);
-  --code-background: #2a2a2a;
+  --code-background: #1b1b1f;
   --code-normal: #d6c5a6;
   --tag-color: hsl(var(--accent-h), var(--accent-s), 72%);
   --caret-color: #dadada;
