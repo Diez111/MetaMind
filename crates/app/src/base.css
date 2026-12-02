@@ -3,7 +3,7 @@
 body {
   --font-text-size: 16px;
   --font-text: sans-serif;
-  --file-line-width: 700px;
+  --file-line-width: 900px;
   --font-ui-small: 13px;
   --font-ui-smaller: 12px;
   --line-height-normal: 1.5;
@@ -1049,7 +1049,12 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 /* A phone-sized panel is one screen at a time: the list of categories, or the page with a way
    back. Two columns at this width leave neither of them readable. */
 .modal.mod-settings.is-single { width: 100%; max-width: none; border-radius: 0; border-left: none; border-right: none }
-.modal.mod-settings.is-single .vertical-tab-header.is-single { width: 100%; flex-grow: 1; min-height: 0; overflow-y: auto; border-right: none; padding: 8px 10px 14px 10px }
+.modal.mod-settings.is-single .vertical-tab-header.is-single { width: 100%; flex-grow: 1; min-height: 0; overflow-y: auto; border-right: none; padding: 10px 12px 16px 12px }
+/* Two columns of cards on a phone: the list of seven filled a third of the screen and left the
+   rest empty. The grid uses the width the sheet has. */
+.modal.mod-settings.is-single .vertical-tab-header { flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 8px }
+.modal.mod-settings.is-single .vertical-tab-nav-item { width: 47%; margin: 0; padding: 14px 12px; border-radius: 12px; background-color: var(--background-secondary) }
+.modal.mod-settings.is-single .vertical-tab-header-group-title { width: 100% }
 .modal.mod-settings.is-single .vertical-tab-header { width: 100%; border-right: none }
 .modal.mod-settings.is-single .vertical-tab-nav-item { margin: 0; padding: 12px 12px; gap: 12px; border-radius: 10px }
 .modal.mod-settings.is-single .vertical-tab-nav-item:hover { background-color: var(--background-modifier-hover) }

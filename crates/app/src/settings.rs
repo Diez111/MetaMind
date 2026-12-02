@@ -1812,7 +1812,11 @@ fn category_list(app: &App, dom: &mut Dom, tabs: NodeId, ui: &SettingsUi) {
             dom.nodes[item].focus = true;
         }
     }
-    dom.add(tabs, El::div().class("settings-nav-note").text("Los cambios se guardan al instante."));
+    // The note is a sentence about behaviour that the app already shows: a change applies on the
+    // spot, so saying it only adds text. It stays on a desktop, where the column has room.
+    if !app.compact {
+        dom.add(tabs, El::div().class("settings-nav-note").text("Los cambios se guardan al instante."));
+    }
 }
 
 /// The rows of a section. `previews` is what the panel shows and a row of search results does
