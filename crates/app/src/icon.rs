@@ -1,91 +1,53 @@
 //! The application icon, drawn procedurally so no image asset or decoder is needed.
-//! Shared by the build script (Windows resource) and the app (window icon, welcome screen).
+//! Shared by the window icon and the welcome screen.
 //!
-//! `packaging/metamind.svg` is the source of truth for the drawing; this file reproduces it in
-//! unit coordinates so every size is crisp and the binary carries no bitmap.
+//! `packaging/metmind.svg` is the source of truth for the drawing; this file reproduces it in
+//! unit coordinates so every size is crisp and the binary carries no bitmap: a violet rounded
+//! square with a white M whose ends and vertex are nodes.
 
 type P = (f32, f32);
 type Rgb = [f32; 3];
 
-/// Inset of the rounded square: 8/256.
-const INSET: f32 = 0.031_25;
-/// Corner radius: 56/256.
-const RADIUS: f32 = 0.218_75;
-/// Border: #2a2a4a, 2/256 wide.
-const BORDER: Rgb = [42.0, 42.0, 74.0];
-const BORDER_W: f32 = 1.0 / 256.0;
-/// Background gradient, top-left to bottom-right: #1a1a2e to #16213e.
-const BG_A: Rgb = [26.0, 26.0, 46.0];
-const BG_B: Rgb = [22.0, 33.0, 62.0];
-/// Edges: #3d5a80 at 0.6, 2.5/256 wide.
-const EDGE: Rgb = [61.0, 90.0, 128.0];
-const EDGE_ALPHA: f32 = 0.6;
-const EDGE_W: f32 = 1.25 / 256.0;
-/// Node colours: the centre node is the blue-to-green gradient, the hemispheres take one end of
-/// it and the two poles are gold.
-const NODE_A: Rgb = [122.0, 162.0, 247.0];
-const NODE_B: Rgb = [76.0, 175.0, 120.0];
-const GOLD: Rgb = [232.0, 194.0, 104.0];
+/// Inset of the rounded square: 16/256.
+const INSET: f32 = 0.062_5;
+/// Corner radius: 52/256.
+const RADIUS: f32 = 0.203_125;
+/// Background gradient, top-left to bottom-right: #8a5cf5 to #4521b8.
+const BG_A: Rgb = [138.0, 92.0, 245.0];
+const BG_B: Rgb = [69.0, 33.0, 184.0];
+/// The M and its nodes.
+const INK: Rgb = [255.0, 255.0, 255.0];
+/// Stroke width of the M: 24/256.
+const STROKE: f32 = 24.0 / 256.0;
 
-/// A node of the graph: where it sits, how big it is, its colour and how solid it is.
-struct Node {
-    at: P,
-    r: f32,
-    color: Rgb,
-    /// `false` for the two small hemisphere nodes, which are drawn at 0.7 opacity.
-    solid: bool,
-    /// `true` for the centre, which carries the blue-to-green gradient.
-    gradient: bool,
-}
-
-const NODES: [Node; 9] = [
-    Node { at: (0.5, 0.5), r: 14.0 / 256.0, color: NODE_A, solid: true, gradient: true },
-    // Left hemisphere.
-    Node { at: (80.0 / 256.0, 90.0 / 256.0), r: 8.0 / 256.0, color: NODE_A, solid: true, gradient: false },
-    Node { at: (72.0 / 256.0, 128.0 / 256.0), r: 6.0 / 256.0, color: NODE_A, solid: false, gradient: false },
-    Node { at: (84.0 / 256.0, 170.0 / 256.0), r: 8.0 / 256.0, color: NODE_A, solid: true, gradient: false },
-    // Right hemisphere.
-    Node { at: (176.0 / 256.0, 90.0 / 256.0), r: 8.0 / 256.0, color: NODE_B, solid: true, gradient: false },
-    Node { at: (184.0 / 256.0, 128.0 / 256.0), r: 6.0 / 256.0, color: NODE_B, solid: false, gradient: false },
-    Node { at: (172.0 / 256.0, 170.0 / 256.0), r: 8.0 / 256.0, color: NODE_B, solid: true, gradient: false },
-    // Poles.
-    Node { at: (0.5, 64.0 / 256.0), r: 7.0 / 256.0, color: GOLD, solid: true, gradient: false },
-    Node { at: (0.5, 192.0 / 256.0), r: 7.0 / 256.0, color: GOLD, solid: true, gradient: false },
-];
-
-/// The edges of the graph, as indices into [`NODES`].
-const EDGES: [(usize, usize); 12] =
-    [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (0, 8), (1, 7), (4, 7), (3, 8), (6, 8)];
-
-/// Two faint rings around the centre, `(radius, opacity)`.
-const GLOW: [(f32, f32); 2] = [(40.0 / 256.0, 0.15), (60.0 / 256.0, 0.08)];
+/// The five points of the M, in unit coordinates.
+const A: P = (66.0 / 256.0, 178.0 / 256.0);
+const B: P = (66.0 / 256.0, 96.0 / 256.0);
+const C: P = (128.0 / 256.0, 156.0 / 256.0);
+const D: P = (190.0 / 256.0, 96.0 / 256.0);
+const E: P = (190.0 / 256.0, 178.0 / 256.0);
+const SEGMENTS: [(P, P); 4] = [(A, B), (B, C), (C, D), (D, E)];
 
 fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
-    let t = t.clamp(0.0, 1.0);
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-/// Puts `src` over `dst` with opacity `a`.
 fn over(dst: Rgb, src: Rgb, a: f32) -> Rgb {
-    mix(dst, src, a)
+    mix(dst, src, a.clamp(0.0, 1.0))
 }
 
 fn dist(a: P, b: P) -> f32 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
-/// Distance from `p` to the segment `a`-`b`.
 fn dist_segment(p: P, a: P, b: P) -> f32 {
-    let (abx, aby) = (b.0 - a.0, b.1 - a.1);
-    let len2 = abx * abx + aby * aby;
-    if len2 <= f32::EPSILON {
-        return dist(p, a);
-    }
-    let t = (((p.0 - a.0) * abx + (p.1 - a.1) * aby) / len2).clamp(0.0, 1.0);
-    dist(p, (a.0 + abx * t, a.1 + aby * t))
+    let ab = (b.0 - a.0, b.1 - a.1);
+    let ap = (p.0 - a.0, p.1 - a.1);
+    let len2 = ab.0 * ab.0 + ab.1 * ab.1;
+    let t = if len2 > 0.0 { ((ap.0 * ab.0 + ap.1 * ab.1) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    dist(p, (a.0 + ab.0 * t, a.1 + ab.1 * t))
 }
 
-/// Signed distance to the rounded square: negative inside.
 fn rounded_square(p: P) -> f32 {
     let half = 0.5 - INSET;
     let c = (0.5, 0.5);
@@ -96,57 +58,43 @@ fn rounded_square(p: P) -> f32 {
 
 /// The colour at a point of the unit square, or `None` outside the rounded background.
 ///
-/// `detailed` is false for the small sizes: under 64 px the two faint hemisphere nodes and the
-/// glow rings turn into noise and the edges and nodes have to be thicker to be seen at all.
+/// `detailed` is false under 64 px: the small node at the vertex turns into a blob at 16 px, so
+/// the M keeps its three big nodes and the dip stays a clean corner.
 fn sample(x: f32, y: f32, detailed: bool) -> Option<Rgb> {
     let p = (x, y);
     if rounded_square(p) > 0.0 {
         return None;
     }
-    // Background, then its border.
-    let t = ((x - INSET) / (1.0 - 2.0 * INSET) + (y - INSET) / (1.0 - 2.0 * INSET)) / 2.0;
-    let mut c = mix(BG_A, BG_B, t);
-    let border = rounded_square(p) + BORDER_W;
-    if border > -BORDER_W {
-        let a = ((BORDER_W - border) / (2.0 * BORDER_W)).clamp(0.0, 1.0);
-        c = over(c, BORDER, a);
-    }
-    // Edges.
-    let edge_w = if detailed { EDGE_W } else { EDGE_W * 1.8 };
-    for (a, b) in EDGES {
-        let d = dist_segment(p, NODES[a].at, NODES[b].at) - edge_w;
-        if d < edge_w {
-            let cover = ((edge_w - d) / (2.0 * edge_w)).clamp(0.0, 1.0);
-            c = over(c, EDGE, EDGE_ALPHA * cover);
+    // Background: the violet gradient of the app.
+    let t = (((x - INSET) / (1.0 - 2.0 * INSET)) + ((y - INSET) / (1.0 - 2.0 * INSET))) / 2.0;
+    let mut c = mix(BG_A, BG_B, t.clamp(0.0, 1.0));
+
+    // The strokes of the M, with a round cap at every point so the joins are not mitred.
+    let half = STROKE / 2.0;
+    let mut ink = false;
+    for (a, b) in SEGMENTS {
+        if dist_segment(p, a, b) <= half {
+            ink = true;
+            break;
         }
     }
-    // The faint rings are the innermost decoration: they sit under the nodes.
-    let centre = NODES[0].at;
-    if detailed {
-        for (radius, alpha) in GLOW {
-            let d = (dist(p, centre) - radius).abs();
-            if d < 0.5 / 256.0 {
-                c = over(c, NODE_A, alpha);
+    if !ink {
+        for v in [A, B, C, D, E] {
+            if dist(p, v) <= half {
+                ink = true;
+                break;
             }
         }
     }
-    // Nodes last, so they cover the edges that meet them.
-    for node in &NODES {
-        if !detailed && !node.solid {
-            continue;
+    // The nodes: the two feet and the dip. They are the same white, bigger than the stroke.
+    if !ink {
+        let node = if detailed { 13.0 / 256.0 } else { 15.0 / 256.0 };
+        if dist(p, A) <= node || dist(p, E) <= node || dist(p, C) <= node {
+            ink = true;
         }
-        let r = if detailed { node.r } else { node.r * 1.3 };
-        let d = dist(p, node.at) - r;
-        if d < 0.0 {
-            let base = if node.gradient {
-                let t = ((x - (node.at.0 - r)) / (2.0 * r) + (y - (node.at.1 - r)) / (2.0 * r)) / 2.0;
-                mix(NODE_A, NODE_B, t)
-            } else {
-                node.color
-            };
-            let alpha = if node.solid { 1.0 } else { 0.7 };
-            c = over(c, base, alpha);
-        }
+    }
+    if ink {
+        c = over(c, INK, 1.0);
     }
     Some(c)
 }
@@ -185,21 +133,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_corners_are_clear_and_the_centre_node_carries_the_gradient() {
+    fn the_corners_are_clear_and_the_m_is_white() {
         let px = rgba(256);
         let at = |x: u32, y: u32| {
             let i = ((y * 256 + x) * 4) as usize;
             [px[i], px[i + 1], px[i + 2], px[i + 3]]
         };
         assert_eq!(at(0, 0)[3], 0, "a corner is outside the rounded square");
-        assert_eq!(at(128, 128)[3], 255, "the centre is opaque");
-        // The centre node goes from blue (top-left) to green (bottom-right).
-        let tl = at(120, 120);
-        let br = at(136, 136);
-        assert!(tl[2] > tl[1], "the top-left of the node leans blue: {tl:?}");
-        assert!(br[1] > br[0] && br[1] > 150, "the bottom-right leans green: {br:?}");
-        // The top pole is gold.
-        let pole = at(128, 64);
-        assert!(pole[0] > 200 && pole[2] < 140, "the top pole is gold: {pole:?}");
+        assert_eq!(at(128, 100)[3], 255, "the background is opaque");
+        // The two feet and the dip carry the white of the M.
+        let foot = at(66, 178);
+        assert!(foot[0] > 240 && foot[1] > 240 && foot[2] > 240, "the left foot is white: {foot:?}");
+        let dip = at(128, 156);
+        assert!(dip[0] > 240, "the dip is white: {dip:?}");
+        // Between the strokes the violet of the background shows.
+        let bg = at(128, 90);
+        assert!(bg[2] > bg[0] && bg[2] > 120, "the background is violet: {bg:?}");
     }
 }
