@@ -690,6 +690,8 @@ pub struct App {
     pub window_h: f32,
     /// Source of the Mermaid diagram shown full screen, after a click on its block.
     pub diagram_zoom: Option<String>,
+    /// El bloque plot abierto a pantalla completa, con su fuente.
+    pub plot_zoom: Option<String>,
     /// Pan offset (x, y) of the diagram zoom overlay, in pixels of the window.
     pub diagram_zoom_pan: (f32, f32),
     /// Extra zoom of the diagram overlay, on top of the fit its box gives it (1.0 = fit).
@@ -1083,6 +1085,7 @@ impl App {
             window_w: 1280.0,
             window_h: 800.0,
             diagram_zoom: None,
+            plot_zoom: None,
             diagram_zoom_pan: (0.0, 0.0),
             diagram_zoom_scale: 1.0,
             diagram_zoom_source: false,

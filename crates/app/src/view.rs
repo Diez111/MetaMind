@@ -3524,6 +3524,33 @@ fn video_fullscreen(app: &App, dom: &mut Dom, parent: NodeId) {
 /// the diagram gets the width of the window, so the labels of a wide diagram can be read. Inside
 /// the box a click grabs and drags it, the wheel zooms it, and a double click shows its source;
 /// the backdrop and Escape close it.
+/// El bloque plot a pantalla completa: el mismo dibujo, con la ventana entera para leerlo.
+fn plot_zoom(app: &App, dom: &mut Dom, viewport_h: f32, rich: &mut Vec<crate::rich::Item>) {
+    let Some(src) = &app.plot_zoom else { return };
+    let w = app.window_w.max(160.0);
+    let h = viewport_h.max(120.0);
+    let backdrop = dom.add(0, El::div().class("modal-container mod-dim").action("plot:zoom-close"));
+    let modal = dom.add(
+        backdrop,
+        El::div()
+            .class("modal mod-diagram is-full")
+            .action("plot:zoom-close")
+            .style(&format!("width: {w:.0}px; height: {h:.0}px; max-width: none")),
+    );
+    let (inner_w, inner_h) = (w - 24.0, (h - 44.0 - 12.0 - 26.0).max(120.0));
+    crate::rich::add_plot_zoom(
+        dom,
+        modal,
+        src,
+        rich,
+        crate::rich::Zoom { w: inner_w, h: inner_h, pan: (0.0, 0.0), zoom: 1.0 },
+    );
+    let close = dom.add(modal, El::div().class("diagram-zoom-close").action("plot:zoom-close"));
+    dom.nodes[close].el.attrs.push(("aria-label".into(), "Cerrar el gráfico".into()));
+    dom.add(close, icons::el("x"));
+    dom.add(modal, El::div().class("diagram-zoom-hint").text("Clic fuera o Esc para cerrar"));
+}
+
 fn diagram_zoom(app: &App, dom: &mut Dom, viewport_h: f32, rich: &mut Vec<crate::rich::Item>) {
     let Some(src) = &app.diagram_zoom else { return };
     // The diagram takes the whole window: it is what the reader asked to see, and the note behind
@@ -3614,6 +3641,7 @@ fn overlays(app: &App, dom: &mut Dom, workspace: Option<NodeId>, viewport_h: f32
         video_fullscreen(app, dom, ws);
     }
     diagram_zoom(app, dom, viewport_h, &mut info.rich);
+    plot_zoom(app, dom, viewport_h, &mut info.rich);
     if app.exc_fullscreen {
         if let Some(v) = &app.exc_view {
             crate::excalidrawview::fullscreen(v, dom, app.window_w, viewport_h, info);

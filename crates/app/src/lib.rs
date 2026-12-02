@@ -360,6 +360,20 @@ impl App {
                 self.close_diagram_zoom();
                 return;
             }
+            if action == "plot:zoom" {
+                let src = frame.info.rich.iter().find(|it| it.node == node).and_then(|it| match &it.kind {
+                    crate::rich::Kind::Plot(src) => Some(src.clone()),
+                    _ => None,
+                });
+                if let Some(src) = src {
+                    self.plot_zoom = Some(src);
+                }
+                return;
+            }
+            if action == "plot:zoom-close" {
+                self.plot_zoom = None;
+                return;
+            }
             if action == "mermaid:drag" {
                 // A press on the diagram itself grabs it: the overlay is dragged from here, and
                 // the click never reaches the backdrop that would close it.

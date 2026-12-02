@@ -288,6 +288,10 @@ pub fn add(dom: &mut Dom, parent: NodeId, kind: Kind, info: &mut Vec<Item>) -> N
         // A click opens the diagram on its own, at the width of the window.
         el = el.class("mermaid-block").action("mermaid:zoom");
     }
+    if matches!(kind, Kind::Plot(_)) {
+        // The same for a plot: the block is the preview, the click gives it the window.
+        el = el.class("plot-block").action("plot:zoom");
+    }
     let node = dom.add(parent, el);
     info.push(Item { node, kind, pan: (0.0, 0.0), zoom: 1.0 });
     node
@@ -303,6 +307,18 @@ pub fn add_zoom(dom: &mut Dom, parent: NodeId, src: &str, info: &mut Vec<Item>, 
         .action("mermaid:drag");
     let node = dom.add(parent, el);
     info.push(Item { node, kind: Kind::Mermaid(src.to_string()), pan: z.pan, zoom: z.zoom });
+    node
+}
+
+/// A plot on its own, full screen: the block is the preview, this is the graph at the size of
+/// the window. It fits the box like a diagram does, and a click on it closes the view.
+pub fn add_plot_zoom(dom: &mut Dom, parent: NodeId, src: &str, info: &mut Vec<Item>, z: Zoom) -> NodeId {
+    let el = El::div()
+        .class("rich-block diagram-zoom")
+        .style(&format!("width: {:.0}px; height: {:.0}px; overflow: hidden", z.w, z.h))
+        .action("plot:zoom-close");
+    let node = dom.add(parent, el);
+    info.push(Item { node, kind: Kind::Plot(src.to_string()), pan: z.pan, zoom: z.zoom });
     node
 }
 
