@@ -413,8 +413,9 @@ impl GraphView {
                 hi[k] = hi[k].max(p[k]);
             }
         }
-        // Keep the graph clear of the settings panel when the pane is wide enough for both.
-        let panel = if self.panel.open && rect.w - PANEL_W >= 300.0 { PANEL_W } else { 0.0 };
+        // Keep the graph clear of the settings panel: on a phone the panel takes at most 40 % of
+        // the pane, so the graph is never a 58 px sliver behind a 250 px sheet.
+        let panel = if self.panel.open { PANEL_W.min(rect.w * 0.4) } else { 0.0 };
         let free = rect.w - panel;
         let (w, h) = ((hi[0] - lo[0]).max(1.0), (hi[1] - lo[1]).max(1.0));
         self.zoom = ((free - 80.0).max(40.0) / w).min((rect.h - 80.0).max(40.0) / h).clamp(0.005, 1.5);
