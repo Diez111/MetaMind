@@ -1327,7 +1327,7 @@ fn ai_sheet(app: &App, dom: &mut Dom, parent: NodeId, info: &mut ViewInfo) {
     // The sheet takes its height from the window the same way the workspace does: the engine does
     // not resolve `position: relative` on an ancestor, so an absolute child with `bottom: 0` would
     // stretch past the note and under the bottom navigation.
-    let body_h = (app.window_h - STATUS_BAR_H - if app.compact { NAV_H } else { 0.0 }).max(0.0);
+    let body_h = (app.window_h - (if app.compact { NAV_H } else { STATUS_BAR_H })).max(0.0);
     let sheet = dom.add(
         parent,
         El::div()
@@ -2643,7 +2643,14 @@ fn embeds(
                 (Some(w), None) => (w, ih * w / iw),
                 _ => (iw, ih),
             };
-            let k = (IMAGE_MAX_WIDTH / w).min(1.0);
+            // An image is never wider than the column it sits in: the 640 px cap is the ceiling,
+            // not the width, so a phone gets the picture at the size of its editor.
+            let ceiling = if app.editor_w > 1.0 {
+                IMAGE_MAX_WIDTH.min((app.editor_w - 32.0).max(80.0))
+            } else {
+                IMAGE_MAX_WIDTH
+            };
+            let k = (ceiling / w).min(1.0);
             dom.add(
                 view,
                 El::div()
@@ -3387,7 +3394,7 @@ fn chrome(app: &App, dom: &mut Dom, ws: NodeId, pal: &Palette, info: &mut ViewIn
     }
     // The status bar keeps its line under the bottom navigation: it is the window's footer, and
     // the rows below the note are measured with it in the count.
-    let status = dom.add(0, El::div().class("status-bar"));
+    let status = dom.add(0, El::div().class("status-bar").class_if(app.compact, "is-hollow"));
     // What the element under the pointer does, with its hotkey. Rows whose label had to be
     // shortened (the explorer, the tabs) are named in full here: the status bar is this app's
     // tooltip, and a floating one would cover the row it describes.
@@ -3881,7 +3888,7 @@ fn more_sheet(app: &App, dom: &mut Dom) {
     // It ends where the note ends: above the bottom navigation and the status bar under it.
     // A wide window has no bottom navigation, so the list goes down to the status bar.
     let nav_h = if app.compact { NAV_H } else { 0.0 };
-    let body_h = (app.window_h - STATUS_BAR_H - nav_h).max(0.0);
+    let body_h = (app.window_h - (if app.compact { nav_h } else { STATUS_BAR_H })).max(0.0);
     let sheet = dom.add(
         0,
         El::div().class("more-sheet").style(&format!("top: 0; left: 0; right: 0; height: {body_h:.0}px")),
@@ -4023,7 +4030,8 @@ pub fn build(app: &App, viewport_h: f32, solo: Option<usize>) -> (Dom, ViewInfo)
     // The bottom navigation belongs to the window, not to a pane: a pop-out shows a pane alone.
     let with_nav = app.compact && solo.is_none();
     let nav_h = if with_nav { NAV_H } else { 0.0 };
-    let body_h = if solo.is_some() { viewport_h } else { (viewport_h - STATUS_BAR_H - nav_h).max(0.0) };
+    let body_h =
+        if solo.is_some() { viewport_h } else { (viewport_h - if app.compact { nav_h } else { STATUS_BAR_H }).max(0.0) };
     // `flex-grow` in the workspace would let it take the whole window back, over the navigation:
     // in a compact window its height is the one measured here.
     let grow = if with_nav { "flex-grow: 0; " } else { "" };
@@ -4239,8 +4247,11 @@ pub fn add_suggest(app: &App, dom: &mut Dom, caret: Rect, viewport_h: f32) {
     let h = s.items.len() as f32 * SUGGEST_ROW_H + 14.0;
     let below = caret.y + caret.h + 4.0;
     let y = if below + h > viewport_h { (caret.y - h - 4.0).max(0.0) } else { below };
-    let preview = !s.preview.is_empty();
-    let w = SUGGEST_W + if preview { PREVIEW_W } else { 0.0 };
+    // The preview is the first thing to go when the window is narrow: the list alone has to fit,
+    // and a 620 px popup on a 320 px screen is a list nobody can read.
+    let preview = !s.preview.is_empty() && app.window_w >= SUGGEST_W + PREVIEW_W + 24.0;
+    let list_w = SUGGEST_W.min((app.window_w - 24.0).max(160.0));
+    let w = list_w + if preview { PREVIEW_W } else { 0.0 };
     let x = caret.x.min(app.window_w - w).max(0.0);
     // The list that follows the caret rises four pixels into place the first time it appears;
     // on the next keystroke the clock is already at its end and the box only moves with the
@@ -4254,7 +4265,7 @@ pub fn add_suggest(app: &App, dom: &mut Dom, caret: Rect, viewport_h: f32) {
             0.5 + 0.5 * t
         )),
     );
-    let list = dom.add(pop, El::div().class("editor-suggest-list").style(&format!("width: {SUGGEST_W}px")));
+    let list = dom.add(pop, El::div().class("editor-suggest-list").style(&format!("width: {list_w}px")));
     for (i, item) in s.items.iter().enumerate() {
         let row = dom.add(
             list,

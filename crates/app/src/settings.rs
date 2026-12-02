@@ -2525,16 +2525,26 @@ pub fn modal(app: &App, dom: &mut Dom) {
     let backdrop = El::div().class("modal-container mod-dim").action("settings:close");
     // The panel ends where the window's footer begins: the status bar, and the navigation over
     // it in a compact window.
-    let footer = crate::view::STATUS_BAR_H + if app.compact { crate::view::NAV_H } else { 0.0 };
-    let mut style = format!("margin-bottom: {footer:.0}px; ");
-    // The panel asks for 620 px, which is more than a small window has: it takes the height the
-    // window can give, so it never sticks out of the top with its bar cut.
-    let room = (app.window_h - footer - 16.0).max(180.0);
-    style.push_str(&format!("height: {:.0}px; ", room.min(760.0)));
+    let single = app.window_w < crate::view::SETTINGS_SINGLE_W;
+    // The panel ends where the window's footer begins: the status bar, and the navigation over
+    // it in a compact window.
+    let footer = if app.compact { crate::view::NAV_H } else { crate::view::STATUS_BAR_H };
+    let mut style = if single {
+        // A phone gets the whole screen: a card floating on a 360 px window wastes the room the
+        // categories and the rows need, and reads as a dialog on top of another app.
+        String::from("width: 100%; height: 100%; margin: 0; border-radius: 0; border: none; ")
+    } else {
+        format!("margin-bottom: {footer:.0}px; ")
+    };
+    if !single {
+        // The panel asks for 760 px, which is more than a small window has: it takes the height
+        // the window can give, so it never sticks out of the top with its bar cut.
+        let room = (app.window_h - footer - 16.0).max(180.0);
+        style.push_str(&format!("height: {:.0}px; ", room.min(760.0)));
+    }
     if t < 1.0 {
         style.push_str(&format!("margin-top: {:.1}px; ", 14.0 * (1.0 - t)));
     }
-    let single = app.window_w < crate::view::SETTINGS_SINGLE_W;
     // A short window (a phone held sideways, a split pane) keeps the seven categories reachable:
     // the descriptions fold away and the rows get tighter.
     let modal = El::div()
@@ -2556,7 +2566,16 @@ pub fn modal(app: &App, dom: &mut Dom) {
     dom.add(search_box, icons::el("search").class("settings-search-icon"));
     let search =
         ui.edit.as_ref().filter(|e| e.key == "search").map_or(ui.search.as_str(), |e| e.buf.as_str());
-    input(dom, search_box, "search", search, ui.edit.as_ref(), Some("Buscar ajustes…"));
+    // On a phone the field says one word: the icon and the label carry the meaning, and the
+    // placeholder was the only text left when the row folded.
+    input(
+        dom,
+        search_box,
+        "search",
+        search,
+        ui.edit.as_ref(),
+        Some(if app.compact { "Buscar" } else { "Buscar ajustes…" }),
+    );
     // The hint only says how to close: Ctrl+, is what opens this window, and it is in the
     // command list and the ribbon already.
     // On a phone the topbar has no room for the hint: the search field keeps its width and the

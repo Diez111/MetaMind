@@ -259,6 +259,7 @@ body {
 .empty-state-action-label { flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .empty-state-action-hotkey { color: var(--text-faint); font-size: var(--font-ui-smaller); white-space: nowrap }
 .status-bar-hint { flex-grow: 1; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis }
+.status-bar.is-hollow { display: none }
 .status-bar { display: flex; justify-content: flex-end; gap: 14px; padding: 4px 18px 4px 14px; background-color: var(--background-secondary); border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); flex-shrink: 0; overflow: hidden }
 /* Nothing is cut in half in the status bar: an item that does not fit gets an ellipsis, and the
    hint on the left is the one that gives way first. */
@@ -1059,6 +1060,11 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 .modal.mod-settings .vertical-tab-nav-desc { display: none }
 .modal.mod-settings.is-single .vertical-tab-nav-desc { display: flex }
 .modal.mod-settings.is-short .vertical-tab-nav-desc { display: none }
+/* Icons and labels carry the meaning: on a phone every description was a truncated line that
+   added noise and stole the room of the next row. */
+.modal.mod-settings.is-compact .vertical-tab-nav-desc,
+.modal.mod-settings.is-compact .settings-section-desc,
+.modal.mod-settings.is-compact .setting-item-description { display: none }
 .modal.mod-settings.is-short .vertical-tab-nav-item { padding: 9px 12px }
 .modal.mod-settings.is-short .vertical-tab-nav-icon { width: 16px; height: 16px }
 .modal.mod-settings.is-single .settings-nav-note { padding-bottom: 10px }
