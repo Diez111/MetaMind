@@ -6,9 +6,13 @@
 pub mod axes;
 pub mod display;
 pub mod expr;
+pub mod implicit;
 pub mod sample;
+pub mod source;
 
 pub use axes::{format_tick, step, ticks, Axes, Tick};
 pub use display::{DisplayList, Polyline};
 pub use expr::{Expr, Func, PlotError};
+pub use implicit::contour;
 pub use sample::{explicit_path, parametric_path, Probe, Window};
+pub use source::{parse as parse_source, Row, Source, PALETTE};
