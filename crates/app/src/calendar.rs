@@ -1109,10 +1109,16 @@ fn day_panel(app: &crate::shell::App, dom: &mut Dom, parent: NodeId, today: Day,
     let day = cal.selected;
     let head = dom.add(parent, El::div().class("calendar-day-head"));
     let (year, month, number) = day.ymd();
-    let name = DAYS[day.weekday() as usize];
-    let name = &name[..name.len().min(3)];
-    let month = MONTHS.get(month as usize - 1).copied().unwrap_or_default();
-    let month = &month[..month.len().min(3)];
+    // Three letters by character, not by byte: "miércoles" has the é in the middle of the
+    // third byte, and a byte slice there panics before the window is even drawn.
+    let name: String = DAYS[day.weekday() as usize].chars().take(3).collect();
+    let month: String = MONTHS
+        .get(month as usize - 1)
+        .copied()
+        .unwrap_or_default()
+        .chars()
+        .take(3)
+        .collect();
     // Three letters each, and the year only when it is not this one: the sidebar is 250 px wide
     // and "lunes 23 de noviembre de 2026" needed more than the panel has.
     let same_year = today.ymd().0 == year;
