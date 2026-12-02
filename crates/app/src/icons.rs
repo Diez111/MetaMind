@@ -1120,9 +1120,10 @@ pub fn paint(dom: &mut Dom) {
             .collect();
         let mut cmds = Vec::new();
         if !segs.is_empty() {
-            // A small icon gets a floor under the stroke: at 18 px the lucide weight lands on a
-            // 1.5 px hairline, and every glyph of a menu then reads thin and broken.
-            cmds.push(Cmd::Lines { segs, width: (STROKE * k).max(1.7), color });
+            // The stroke is the Lucide weight in every size: 2 units of the 24 grid, which at
+            // 12 px is one device pixel and at 23 px is two. A fixed floor made small glyphs
+            // 70 % heavier than large ones, so the same menu had eight visual weights.
+            cmds.push(Cmd::Lines { segs, width: (STROKE * k).max(1.0), color });
         }
         if !shape.dots.is_empty() {
             let items = shape.dots.iter().map(|d| [ox + d[0] * k, oy + d[1] * k, d[2] * k]).collect();

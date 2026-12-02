@@ -46,6 +46,11 @@ body {
   --tag-color: hsl(var(--accent-h), var(--accent-s), 72%);
   --caret-color: #dadada;
   --link-color: #7aa2f7;
+  /* One colour per calendar source: the dot in the list and the border of every block. */
+  --calendar-google: #8ab4f8;
+  --calendar-vault: #bb9af7;
+  --calendar-owned: #9ece6a;
+  --calendar-tasks: #e0af68;
   --rs-rule: rgba(255, 255, 255, 0.06);
   --rs-rule-strong: rgba(255, 255, 255, 0.14);
   --rs-band: rgba(255, 255, 255, 0.032);
@@ -62,6 +67,10 @@ body {
 .theme-light {
   --background-primary: #ffffff;
   --background-primary-alt: #fafafa;
+  --calendar-google: #1a73e8;
+  --calendar-vault: #7c3aed;
+  --calendar-owned: #188038;
+  --calendar-tasks: #b06000;
   --background-secondary: #f6f6f6;
   --background-secondary-alt: #e3e3e3;
   --background-modifier-border: #e0e0e0;
