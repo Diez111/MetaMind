@@ -745,6 +745,26 @@ fn paint_plot(src: &str, r: Rect, color: Color, cmds: &mut Vec<Cmd>) {
             color: axis,
         });
     }
+    // Small marks on the axes so the scale is readable without a label.
+    let mark = color.with_alpha(0.45);
+    if zero_y >= area[1] && zero_y <= area[1] + area[3] {
+        for t in metmind_plot::ticks(window.x0, window.x1, area[0], area[0] + area[2], 8) {
+            cmds.push(Cmd::Lines {
+                segs: vec![[t.px, zero_y - 2.0, t.px, zero_y + 2.0]],
+                width: 1.0,
+                color: mark,
+            });
+        }
+    }
+    if zero_x >= area[0] && zero_x <= area[0] + area[2] {
+        for t in metmind_plot::ticks(window.y0, window.y1, area[1] + area[3], area[1], 6) {
+            cmds.push(Cmd::Lines {
+                segs: vec![[zero_x - 2.0, t.px, zero_x + 2.0, t.px]],
+                width: 1.0,
+                color: mark,
+            });
+        }
+    }
     for row in &s.rows {
         let Ok(e) = metmind_plot::Expr::parse(&row.src) else { continue };
         for path in metmind_plot::explicit_path(&e, window, area, metmind_plot::Probe::default()) {
