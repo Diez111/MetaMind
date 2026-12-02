@@ -1334,3 +1334,12 @@ body { --canvas-color-1: 233, 49, 71; --canvas-color-2: 233, 151, 63; --canvas-c
 .yt-poster { position: relative; background-color: #000000; border-radius: var(--radius-m); overflow: hidden }
 .yt-poster .media-card-play { position: absolute; left: 50%; top: 50%; width: 56px; height: 40px; margin-left: -28px; margin-top: -20px; background-color: rgba(0, 0, 0, 0.65); border-radius: 10px }
 .yt-poster .media-card-play-icon { width: 22px; height: 22px; color: #ffffff }
+
+/* La tarjeta de YouTube, como la propia YouTube: miniatura arriba, título y canal debajo. */
+.media-card-youtube { flex-direction: column; align-items: stretch; gap: 8px; padding: 0; background-color: transparent; border: none }
+.yt-poster { display: flex; align-items: center; justify-content: center; background-color: #000000; border-radius: 10px; overflow: hidden }
+.yt-play { width: 68px; height: 48px; border-radius: 14px; background-color: rgba(255, 0, 0, 0.92); display: flex; align-items: center; justify-content: center }
+.yt-play-icon { width: 22px; height: 22px; color: #ffffff }
+.yt-info { display: flex; flex-direction: column; gap: 2px }
+.yt-title { font-size: 15px; font-weight: 600; color: var(--text-normal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer }
+.yt-meta { font-size: var(--font-ui-smaller); color: var(--text-muted) }

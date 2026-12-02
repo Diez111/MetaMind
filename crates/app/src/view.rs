@@ -2775,15 +2775,12 @@ fn youtube_embed(app: &App, dom: &mut Dom, view: NodeId, tree: &md_engine::Tree,
 /// the browser instead of failing silently.
 fn youtube_card(app: &App, dom: &mut Dom, view: NodeId, link: &crate::youtube::Link) {
     if app.video.is_open() && app.video.path() == link.url {
-        // While the player is over the window it lives there, not in the note.
         if !app.video_fullscreen {
             crate::video::widget(app, dom, view, crate::video::EMBED_SPACE);
         }
         return;
     }
     let card = dom.add(view, El::div().class("media-card media-card-youtube"));
-    // El cuadro del video, siempre visible: la miniatura si ya está en caché, un marco oscuro
-    // mientras se baja. El play vive encima, como en cualquier reproductor.
     let w = 480.0_f32.min(if app.editor_w > 1.0 { app.editor_w } else { 700.0 });
     let h = (w * 9.0 / 16.0).max(120.0);
     let thumb = crate::youtube_thumb::path(&link.id);
@@ -2793,9 +2790,7 @@ fn youtube_card(app: &App, dom: &mut Dom, view: NodeId, link: &crate::youtube::L
     }
     let frame = dom.add(
         card,
-        El::div()
-            .class("media-card-poster yt-poster")
-            .style(&format!("width: {w:.0}px; height: {h:.0}px")),
+        El::div().class("yt-poster").style(&format!("width: {w:.0}px; height: {h:.0}px")),
     );
     if let Some(img) = img {
         dom.nodes[frame].el.image = Some(img);
@@ -2805,48 +2800,36 @@ fn youtube_card(app: &App, dom: &mut Dom, view: NodeId, link: &crate::youtube::L
     } else {
         format!("open-url:{}", link.url)
     };
-    let play = dom.add(frame, El::div().class("media-card-play").action(play_action));
-    dom.add(play, icons::el("play").class("media-card-play-icon"));
-    let icon = dom.add(card, El::div().class("media-card-icon"));
-    dom.add(icon, icons::el("play"));
-    let body = dom.add(card, El::div().class("media-card-body"));
-    dom.add(body, El::div().class("media-card-title").text(format!("YouTube · {}", link.id)));
+    let play = dom.add(frame, El::div().class("yt-play").action(play_action.clone()));
+    dom.add(play, icons::el("play").class("yt-play-icon"));
+
+    crate::youtube_thumb::request_meta(&link.id);
+    let (title, author) = crate::youtube_thumb::meta(&link.id)
+        .unwrap_or_else(|| (format!("Video de YouTube · {}", link.id), String::new()));
+    let info = dom.add(card, El::div().class("yt-info"));
+    dom.add(info, El::div().class("yt-title").text(title).action(play_action.clone()));
+    let author = if author.is_empty() { "YouTube".to_string() } else { format!("YouTube · {author}") };
+    dom.add(info, El::div().class("yt-meta").text(author));
     if app.youtube.available() {
-        // While `yt-dlp` runs, the card says so instead of looking dead.
         let waiting = app.youtube.resolving() == Some(link.url.as_str());
         dom.add(
-            body,
+            info,
             El::div()
                 .class("media-card-action")
                 .class_if(waiting, "is-busy")
                 .text(if waiting { "Preparando el video…" } else { "Reproducir en MetMind" })
                 .action(format!("youtube:open:{}", link.url)),
         );
-        dom.add(
-            body,
-            El::div()
-                .class("media-card-note media-card-secondary")
-                .text("Abrir en el navegador")
-                .action(format!("open-url:{}", link.url)),
-        );
-    } else {
-        dom.add(
-            body,
-            El::div()
-                .class("media-card-action")
-                .text("Abrir en el navegador")
-                .action(format!("open-url:{}", link.url)),
-        );
-        dom.add(
-            body,
-            El::div()
-                .class("media-card-note")
-                .text("No está instalado yt-dlp: el video solo se puede ver en el navegador."),
-        );
     }
+    dom.add(
+        info,
+        El::div()
+            .class("media-card-note media-card-secondary")
+            .text("Abrir en el navegador")
+            .action(format!("open-url:{}", link.url)),
+    );
 }
 
-/// A `.excalidraw` board drawn where its embed is, or the reason it could not be: the raw
 /// `![[…]]` line stays above it, so a board this build cannot read is never lost.
 fn board_embed(app: &App, dom: &mut Dom, view: NodeId, rel: &str, info: &mut ViewInfo) {
     let board = app.media.borrow_mut().board(&app.store, rel);
